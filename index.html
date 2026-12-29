@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7e8c9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ぽかぽか牧場">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ぽかぽか牧場ライフ</title>
+<style>
+:root{color-scheme:light;--ink:#514638;--muted:#877967;--cream:#fffaf0;--line:#eadcc5;--green:#dcebd0;--accent:#9ab77b}
+*{box-sizing:border-box}body{margin:0;background:#f7f1e6;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:12px 0 22px}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.title{font-size:20px;font-weight:800}.stats{font-size:13px;text-align:right;line-height:1.7}
+.scene{height:190px;border-radius:18px;position:relative;overflow:hidden;background:linear-gradient(#bce3e9 0 48%,#a6cf8e 48%);border:3px solid #fff;box-shadow:0 3px 12px #0001}
+.scene:before{content:"";position:absolute;bottom:-35px;left:-5%;width:110%;height:105px;background:#8fbd78;border-radius:50%}
+.scene .house{position:absolute;right:8%;top:27%;font-size:48px}.tree{position:absolute;right:28%;bottom:16%;font-size:34px}
+.hero{position:absolute;left:25%;top:72%;font-size:34px;transform:translate(-50%,-50%);transition:left .45s,top .45s;z-index:3}
+.sceneHint{position:absolute;bottom:8px;left:10px;font-size:11px;color:#405b3c;z-index:4}
+.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:12px 0}.nav button{padding:10px 2px;font-size:12px}
+button,select{border:1px solid var(--line);border-radius:12px;padding:9px;background:#fffdf8;color:var(--ink);font:inherit}
+button.primary,.nav button.active{background:#e3efd8;border-color:#a9c48d;font-weight:700}
+button:disabled{opacity:.4}.panel{background:var(--cream);border:1px solid var(--line);border-radius:16px;padding:13px;margin-bottom:10px}
+.small{font-size:12px;color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.plot{min-height:132px}
+h2{font-size:16px;margin:0 0 8px}.animalIcon{font-size:34px}.itemrow{padding:9px 0;border-bottom:1px solid var(--line)}.bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+#message{text-align:center;font-size:12px;color:#786b5a;min-height:20px;margin:8px}
+@media(min-width:500px){.scene{height:230px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+ <div><div class="title">🌷 ぽかぽか牧場ライフ</div><div class="small" id="date">春 1日目</div></div>
+ <div class="stats"><div id="gold">💰 500 G</div><div id="stamina">体力 100 / 100</div></div>
+</header>
+<div class="scene" id="scene">
+ <div class="house">🏡</div><div class="tree">🌳</div><div class="hero" id="hero">👧🏻</div>
+ <div class="sceneHint">画面をタップすると主人公が歩くよ</div>
+</div>
+<div class="small" id="status" style="display:flex;gap:12px;flex-wrap:wrap;margin:9px 2px"></div>
+<nav class="nav">
+ <button class="active" data-tab="field">🌱 畑</button><button data-tab="shipping">📦 出荷</button><button data-tab="animals">🐾 動物</button><button data-tab="outing">🌳 おでかけ</button><button data-tab="bag">🎒 バッグ</button>
+</nav>
+<section id="content"></section>
+<div class="panel bottom"><div><b>🌙 一日の終わり</b><div class="small">出荷箱の商品は翌朝に売れるよ</div></div><button class="primary" id="next">次の日へ 🌅</button></div>
+<div id="message">今日も牧場生活を楽しもう！</div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const seasons=['春','夏','秋','冬'];
+const crops={
+'かぶ':{days:3,price:35,seasons:[0,3],seed:12,icon:'🥬'},
+'にんじん':{days:4,price:45,seasons:[0,2],seed:15,icon:'🥕'},
+'じゃがいも':{days:5,price:55,seasons:[0,2,3],seed:18,icon:'🥔'},
+'トマト':{days:7,price:75,seasons:[1,2],seed:25,icon:'🍅'},
+'いちご':{days:8,price:90,seasons:[0],seed:30,icon:'🍓'},
+'かぼちゃ':{days:10,price:120,seasons:[1,2],seed:35,icon:'🎃'},
+'お米':{days:40,price:300,seasons:[1],seed:60,icon:'🌾'}
+};
+const prices={'卵':25,'ミルク':50,'羊毛':65,'魚':40,'鉱石':30,'木材':20,'花':20};
+const fresh=()=>({day:1,season:0,totalDay:0,gold:500,stamina:100,tab:'field',stock:{'卵':0,'ミルク':0,'羊毛':0,'魚':0,'鉱石':0,'木材':0,'花':0},seeds:Object.fromEntries(Object.keys(crops).map(k=>[k,3])),plots:Array(6).fill(null),ship:{},history:[],animals:[{name:'ニワトリ',icon:'🐔',item:'卵',last:-999,interval:1},{name:'牛',icon:'🐄',item:'ミルク',last:-999,interval:1},{name:'羊',icon:'🐑',item:'羊毛',last:-999,interval:3}],hero:{x:25,y:72}});
+let s;
+try{s=JSON.parse(localStorage.getItem('pokapoka-save-v1'))||fresh()}catch(e){s=fresh()}
+function save(){localStorage.setItem('pokapoka-save-v1',JSON.stringify(s))}
+function msg(t){$('message').textContent=t}
+function spend(n){if(s.stamina<n){msg('体力が足りないよ。今日は休もう！');return false}s.stamina-=n;return true}
+function btn(label,fn,disabled=false,primary=false){let b=document.createElement('button');b.textContent=label;if(primary)b.classList.add('primary');b.disabled=disabled;b.addEventListener('click',fn);return b}
+function moveShip(k,n){n=Math.min(n,s.stock[k]||0);if(n<=0)return;s.stock[k]-=n;s.ship[k]=(s.ship[k]||0)+n;msg(k+'を出荷箱に入れたよ');render()}
+function render(){
+ $('date').textContent=seasons[s.season]+' '+s.day+'日目';$('gold').textContent='💰 '+s.gold+' G';$('stamina').textContent='体力 '+s.stamina+' / 100';
+ $('status').textContent='🌱 畑 '+s.plots.filter(Boolean).length+'/6　🐾 動物 3匹　📦 出荷予定 '+Object.values(s.ship).reduce((a,b)=>a+b,0)+'個';
+ $('hero').style.left=s.hero.x+'%';$('hero').style.top=s.hero.y+'%';
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===s.tab));
+ const c=$('content');c.innerHTML='';
+ if(s.tab==='field'){
+  c.innerHTML='<div class="panel"><h2>🌱 畑のお世話</h2><div class="small">水やりした日だけ成長するよ。季節に合った種を植えよう。</div></div>';
+  let sel=document.createElement('select');sel.style.width='100%';sel.style.marginBottom='9px';
+  Object.entries(crops).filter(([k,v])=>v.seasons.includes(s.season)).forEach(([k,v])=>{let o=document.createElement('option');o.value=k;o.textContent=`${v.icon} ${k}（${v.days}日・種 ${v.seed}G）`;sel.append(o)});c.append(sel);
+  let grid=document.createElement('div');grid.className='grid';
+  s.plots.forEach((p,i)=>{let box=document.createElement('div');box.className='panel plot';box.innerHTML=`<b>畑 ${i+1}</b><div style="font-size:25px;margin:5px 0">${!p?'🟫':p.tilled?'🟤':p.ready?p.icon:p.growth===0?'🌱':p.growth<p.days/2?'🌿':'🌳'}</div><div class="small">${!p?'空いている':p.tilled?'耕した畑':p.ready?'収穫できるよ！':p.name+'・残り'+(p.days-p.growth)+'日'}</div>`;
+   let a=document.createElement('div');a.className='actions';
+   if(!p)a.append(btn('耕す',()=>{if(!spend(3))return;s.plots[i]={tilled:true};msg('畑を耕したよ');render()}));
+   else if(p.tilled)a.append(btn('種まき',()=>{let k=sel.value;if(!s.seeds[k])return msg('その種を持っていないよ');s.seeds[k]--;s.plots[i]={name:k,growth:0,days:crops[k].days,icon:crops[k].icon,watered:-1};msg(k+'の種をまいたよ');render()}));
+   else if(p.ready)a.append(btn('収穫',()=>{s.stock[p.name]=(s.stock[p.name]||0)+1;s.plots[i]=null;msg(p.name+'を収穫したよ！');render()},false,true));
+   else a.append(btn(p.watered===s.totalDay?'水やり済み':'水やり 💧',()=>{if(p.watered===s.totalDay)return msg('今日はもう水をあげたよ');if(!spend(2))return;p.watered=s.totalDay;p.growth++;if(p.growth>=p.days)p.ready=true;msg(p.name+'に水をあげたよ');render()},p.watered===s.totalDay));
+   box.append(a);grid.append(box);
+  });c.append(grid);
+ }else if(s.tab==='animals'){
+  c.innerHTML='<div class="panel"><h2>🐾 動物小屋</h2><div class="small">ニワトリと牛は1日1回、羊は3日に1回採取できるよ。</div></div>';
+  s.animals.forEach((a,i)=>{let ready=s.totalDay-a.last>=a.interval,remain=Math.max(0,a.interval-(s.totalDay-a.last));let box=document.createElement('div');box.className='panel';box.innerHTML=`<div class="row"><div class="animalIcon">${a.icon}</div><div style="flex:1"><b>${a.name}</b><div class="small">${a.item}：${ready?'採取できるよ！':remain+'日後に採取できるよ'}</div></div></div>`;
+   let actions=document.createElement('div');actions.className='actions';actions.append(btn('ブラシをかける 🪮',()=>{if(!spend(2))return;msg(a.name+'が喜んでいるよ！');render()}));
+   actions.append(btn(a.item+'を採取',()=>{if(s.totalDay-a.last<a.interval)return msg('まだ採取できないよ。次の日を待とう！');a.last=s.totalDay;s.stock[a.item]=(s.stock[a.item]||0)+1;msg(a.item+'を1個採取したよ！');render()},!ready,true));box.append(actions);c.append(box);
+  });
+ }else if(s.tab==='shipping'){
+  c.innerHTML='<div class="panel"><h2>📦 出荷箱</h2><div class="small">出荷箱に入れた品物は翌朝に売れるよ。</div></div>';
+  Object.entries(s.stock).filter(([k,n])=>n>0).forEach(([k,n])=>{let row=document.createElement('div');row.className='row itemrow';let name=document.createElement('span');name.textContent=`${k} × ${n}（${prices[k]||20}G）`;let actions=document.createElement('div');actions.className='actions';actions.append(btn('1個',()=>moveShip(k,1)),btn('全部',()=>moveShip(k,n)));row.append(name,actions);c.append(row)});
+  let total=Object.entries(s.ship).reduce((a,[k,n])=>a+(prices[k]||20)*n,0);let p=document.createElement('div');p.className='panel';p.innerHTML=`<b>出荷箱の売上予定：${total} G</b><div class="small" style="margin-top:5px">${Object.entries(s.ship).map(([k,n])=>k+' × '+n).join('、')||'出荷箱は空だよ'}</div>`;p.append(btn('出荷箱を空にする',()=>{s.ship={};msg('出荷箱を空にしたよ');render()}));c.append(p);
+  if(s.history.length){let h=document.createElement('div');h.className='small';h.textContent='最近の売上：'+s.history.slice(-5).join(' / ');c.append(h)}
+ }else if(s.tab==='bag'){
+  c.innerHTML='<div class="panel"><h2>🎒 バッグ</h2></div>';
+  Object.entries(s.stock).concat(Object.entries(s.seeds).map(([k,v])=>['種：'+k,v])).forEach(([k,n])=>{let r=document.createElement('div');r.className='row itemrow';r.textContent=k;let v=document.createElement('span');v.textContent='× '+n;r.append(v);c.append(r)});
+ }else{
+  c.innerHTML='<div class="panel"><h2>🌳 おでかけ</h2><div class="small">歩く・花摘み・釣りは体力を使わないよ。</div></div>';
+  [['🌼 花畑','花'],['🎣 川','魚'],['⛏️ 鉱山','鉱石'],['🪓 森','木材']].forEach(([label,item])=>{let r=document.createElement('div');r.className='row itemrow';r.textContent=label;r.append(btn(item+'を手に入れる',()=>{if(['鉱石','木材'].includes(item)&&!spend(5))return;s.stock[item]=(s.stock[item]||0)+1;msg(item+'を手に入れたよ！');render()}));c.append(r)});
+ }
+ save();
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{s.tab=b.dataset.tab;render()}));
+$('next').addEventListener('click',()=>{
+ s.totalDay++;let sales=0,items=[];
+ Object.entries(s.ship).forEach(([k,n])=>{sales+=(prices[k]||20)*n;items.push(k+'×'+n)});
+ if(sales){s.gold+=sales;s.history.push(sales+'G（'+items.join('、')+'）');s.ship={}}
+ s.day++;if(s.day>28){s.day=1;s.season=(s.season+1)%4}
+ s.stamina=100;msg(sales?'出荷した品物が売れて '+sales+'G になったよ！':'新しい朝だよ。今日も牧場を楽しもう！');render();
+});
+$('scene').addEventListener('pointerdown',e=>{let r=$('scene').getBoundingClientRect();s.hero.x=Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100));s.hero.y=Math.max(18,Math.min(90,(e.clientY-r.top)/r.height*100));$('hero').style.left=s.hero.x+'%';$('hero').style.top=s.hero.y+'%';save()});
+render();
+})();
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}</script>
+</body></html>
