@@ -61,10 +61,76 @@ const crops={
 'お米':{days:40,price:300,seasons:[1],seed:60,icon:'🌾'}
 };
 const prices={'卵':25,'ミルク':50,'羊毛':65,'魚':40,'鉱石':30,'木材':20,'花':20};
-const fresh=()=>({day:1,season:0,totalDay:0,gold:500,stamina:100,tab:'field',stock:{'卵':0,'ミルク':0,'羊毛':0,'魚':0,'鉱石':0,'木材':0,'花':0},seeds:Object.fromEntries(Object.keys(crops).map(k=>[k,3])),plots:Array(6).fill(null),ship:{},history:[],animals:[{name:'ニワトリ',icon:'🐔',item:'卵',last:-999,interval:1},{name:'牛',icon:'🐄',item:'ミルク',last:-999,interval:1},{name:'羊',icon:'🐑',item:'羊毛',last:-999,interval:3}],hero:{x:25,y:72}});
-let s;
-try{s=JSON.parse(localStorage.getItem('pokapoka-save-v1'))||fresh()}catch(e){s=fresh()}
-function save(){localStorage.setItem('pokapoka-save-v1',JSON.stringify(s))}
+const fresh=()=>({version:1,day:1,season:0,totalDay:0,gold:500,stamina:100,tab:'field',stock:{'卵':0,'ミルク':0,'羊毛':0,'魚':0,'鉱石':0,'木材':0,'花':0},seeds:Object.fromEntries(Object.keys(crops).map(k=>[k,3])),plots:Array(6).fill(null),ship:{},history:[],animals:[{name:'ニワトリ',icon:'🐔',item:'卵',last:-999,interval:1},{name:'牛',icon:'🐄',item:'ミルク',last:-999,interval:1},{name:'羊',icon:'🐑',item:'羊毛',last:-999,interval:3}],hero:{x:25,y:72}});
+const SAVE_KEY='pokapoka-save-v1';
+const SAVE_BACKUP_KEY='pokapoka-save-v1-backup';
+const cloneValue=v=>JSON.parse(JSON.stringify(v));
+const isPlainObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const safeNumber=(v,fallback,min=-Infinity,max=Infinity)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
+function mergeDefaults(defaults,data){
+ if(Array.isArray(defaults)){
+  if(!Array.isArray(data))return cloneValue(defaults);
+  const merged=data.map((item,i)=>i<defaults.length?mergeDefaults(defaults[i],item):item);
+  for(let i=data.length;i<defaults.length;i++)merged.push(cloneValue(defaults[i]));
+  return merged;
+ }
+ if(isPlainObject(defaults)){
+  if(!isPlainObject(data))return cloneValue(defaults);
+  const merged={...data};
+  for(const key of Object.keys(defaults))merged[key]=mergeDefaults(defaults[key],data[key]);
+  return merged;
+ }
+ return data===undefined?defaults:data;
+}
+function normalizeSave(data){
+ const s=mergeDefaults(fresh(),data);
+ s.version=safeNumber(s.version,1,1);
+ s.day=safeNumber(s.day,1,1,28);
+ s.season=safeNumber(s.season,0,0,3);
+ s.totalDay=safeNumber(s.totalDay,0,0);
+ s.gold=safeNumber(s.gold,500,0);
+ s.stamina=safeNumber(s.stamina,100,0,100);
+ if(!['field','shipping','animals','outing','bag'].includes(s.tab))s.tab='field';
+ for(const key of Object.keys(s.stock))s.stock[key]=safeNumber(s.stock[key],0,0);
+ for(const key of Object.keys(s.seeds))s.seeds[key]=safeNumber(s.seeds[key],0,0);
+ for(const key of Object.keys(s.ship))s.ship[key]=safeNumber(s.ship[key],0,0);
+ s.plots=s.plots.map(plot=>{if(plot===null||!isPlainObject(plot))return null;if(plot.tilled||!plot.name)return plot;const crop=crops[plot.name];return{...plot,growth:safeNumber(plot.growth,0,0),days:safeNumber(plot.days,crop?crop.days:1,1),icon:typeof plot.icon==='string'?plot.icon:(crop?crop.icon:'🌱'),watered:safeNumber(plot.watered,-1),ready:plot.ready===true}});
+ while(s.plots.length<6)s.plots.push(null);
+ s.history=s.history.filter(item=>typeof item==='string');
+ s.animals=s.animals.filter(isPlainObject).map(animal=>({...animal,last:safeNumber(animal.last,-999),interval:safeNumber(animal.interval,1,1)}));
+ s.hero={...s.hero,x:safeNumber(s.hero.x,25,5,95),y:safeNumber(s.hero.y,72,18,90)};
+ return s;
+}
+let saveBlocked=false;
+let saveLoadError=false;
+function backupSave(raw){
+ try{
+  if(localStorage.getItem(SAVE_BACKUP_KEY)===null)localStorage.setItem(SAVE_BACKUP_KEY,raw);
+  return true;
+ }catch(e){return false}
+}
+function loadSave(){
+ let raw;
+ try{raw=localStorage.getItem(SAVE_KEY)}catch(e){saveBlocked=true;saveLoadError=true;return fresh()}
+ if(raw===null)return fresh();
+ try{
+  const parsed=JSON.parse(raw);
+  if(!isPlainObject(parsed))throw new Error('Invalid save data');
+  const normalized=normalizeSave(parsed);
+  if(!backupSave(raw))saveBlocked=true;
+  return normalized;
+ }catch(e){
+  saveBlocked=true;
+  saveLoadError=true;
+  backupSave(raw);
+  return fresh();
+ }
+}
+let s=loadSave();
+function save(){
+ if(saveBlocked)return false;
+ try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));return true}catch(e){return false}
+}
 function msg(t){$('message').textContent=t}
 function spend(n){if(s.stamina<n){msg('体力が足りないよ。今日は休もう！');return false}s.stamina-=n;return true}
 function btn(label,fn,disabled=false,primary=false){let b=document.createElement('button');b.textContent=label;if(primary)b.classList.add('primary');b.disabled=disabled;b.addEventListener('click',fn);return b}
@@ -118,6 +184,7 @@ $('next').addEventListener('click',()=>{
 });
 $('scene').addEventListener('pointerdown',e=>{let r=$('scene').getBoundingClientRect();s.hero.x=Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100));s.hero.y=Math.max(18,Math.min(90,(e.clientY-r.top)/r.height*100));$('hero').style.left=s.hero.x+'%';$('hero').style.top=s.hero.y+'%';save()});
 render();
+if(saveLoadError)msg('セーブデータを読み込めなかったため、元データを守るため保存を止めています');
 })();
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}</script>
