@@ -46,6 +46,7 @@ h2{font-size:16px;margin:0 0 8px}.animalIcon{font-size:34px}.itemrow{padding:9px
 <section id="content"></section>
 <div class="panel bottom"><div><b>🌙 一日の終わり</b><div class="small">出荷箱の商品は翌朝に売れるよ</div></div><button class="primary" id="next">次の日へ 🌅</button></div>
 <div id="message">今日も牧場生活を楽しもう！</div>
+<section id="recovery" class="panel" hidden></section>
 </main>
 <script>
 (()=>{
@@ -103,6 +104,18 @@ function normalizeSave(data){
 }
 let saveBlocked=false;
 let saveLoadError=false;
+let recovery={status:null,originalRaw:null};
+function inspectBackup(originalRaw){
+ let backupRaw;
+ try{backupRaw=localStorage.getItem(SAVE_BACKUP_KEY)}catch(e){return{status:'missing',originalRaw}}
+ if(backupRaw===null)return{status:'missing',originalRaw};
+ try{
+  const parsed=JSON.parse(backupRaw);
+  if(!isPlainObject(parsed))throw new Error('Invalid backup data');
+  normalizeSave(parsed);
+  return{status:'available',originalRaw};
+ }catch(e){return{status:'invalid',originalRaw}}
+}
 function backupSave(raw){
  try{
   if(localStorage.getItem(SAVE_BACKUP_KEY)===null)localStorage.setItem(SAVE_BACKUP_KEY,raw);
@@ -111,7 +124,7 @@ function backupSave(raw){
 }
 function loadSave(){
  let raw;
- try{raw=localStorage.getItem(SAVE_KEY)}catch(e){saveBlocked=true;saveLoadError=true;return fresh()}
+ try{raw=localStorage.getItem(SAVE_KEY)}catch(e){saveBlocked=true;saveLoadError=true;recovery=inspectBackup(null);return fresh()}
  if(raw===null)return fresh();
  try{
   const parsed=JSON.parse(raw);
@@ -122,7 +135,7 @@ function loadSave(){
  }catch(e){
   saveBlocked=true;
   saveLoadError=true;
-  backupSave(raw);
+  recovery=inspectBackup(raw);
   return fresh();
  }
 }
@@ -130,6 +143,69 @@ let s=loadSave();
 function save(){
  if(saveBlocked)return false;
  try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));return true}catch(e){return false}
+}
+function attemptRestore(confirmFn){
+ if(recovery.status!=='available')return false;
+ if(!confirmFn())return false;
+ let normalized;
+ try{
+  const backupRaw=localStorage.getItem(SAVE_BACKUP_KEY);
+  const parsed=JSON.parse(backupRaw);
+  if(!isPlainObject(parsed))throw new Error('Invalid backup data');
+  normalized=normalizeSave(parsed);
+ }catch(e){
+  recovery={status:'invalid',originalRaw:recovery.originalRaw};
+  showRecovery();
+  msg('バックアップを読み込めなかったため、復旧を中止しました');
+  return false;
+ }
+ try{
+  localStorage.setItem(SAVE_KEY,JSON.stringify(normalized));
+  const verified=JSON.parse(localStorage.getItem(SAVE_KEY));
+  if(!isPlainObject(verified))throw new Error('Restore verification failed');
+ }catch(e){
+  if(recovery.originalRaw!==null){try{localStorage.setItem(SAVE_KEY,recovery.originalRaw)}catch(_){}}
+  showRecovery();
+  msg('復旧に失敗したため、元のデータを残して中止しました');
+  return false;
+ }
+ s=normalized;
+ saveBlocked=false;
+ saveLoadError=false;
+ recovery={status:null,originalRaw:null};
+ const panel=$('recovery');if(panel)panel.hidden=true;
+ render();
+ msg('バックアップから復旧しました');
+ return true;
+}
+function showRecovery(){
+ const panel=$('recovery');
+ if(!panel)return;
+ panel.innerHTML='';
+ panel.hidden=false;
+ const title=document.createElement('h2');
+ title.textContent='セーブデータの復旧';
+ panel.append(title);
+ const text=document.createElement('div');
+ text.className='small';
+ if(recovery.status==='available'){
+  text.textContent='メインのセーブデータが破損していますが、バックアップが見つかりました。復旧してもバックアップ自体は残ります。';
+  panel.append(text);
+  const actions=document.createElement('div');
+  actions.className='actions';
+  const button=document.createElement('button');
+  button.className='primary';
+  button.textContent='バックアップから復旧する';
+  button.addEventListener('click',()=>attemptRestore(()=>confirm('バックアップから復旧しますか？')));
+  actions.append(button);
+  panel.append(actions);
+ }else if(recovery.status==='invalid'){
+  text.textContent='メインのセーブデータが破損していて、バックアップも読み込めませんでした。元データを守るため、保存を止めています。';
+  panel.append(text);
+ }else{
+  text.textContent='メインのセーブデータが破損していて、バックアップも見つかりませんでした。元データを守るため、保存を止めています。';
+  panel.append(text);
+ }
 }
 function msg(t){$('message').textContent=t}
 function spend(n){if(s.stamina<n){msg('体力が足りないよ。今日は休もう！');return false}s.stamina-=n;return true}
@@ -184,7 +260,7 @@ $('next').addEventListener('click',()=>{
 });
 $('scene').addEventListener('pointerdown',e=>{let r=$('scene').getBoundingClientRect();s.hero.x=Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100));s.hero.y=Math.max(18,Math.min(90,(e.clientY-r.top)/r.height*100));$('hero').style.left=s.hero.x+'%';$('hero').style.top=s.hero.y+'%';save()});
 render();
-if(saveLoadError)msg('セーブデータを読み込めなかったため、元データを守るため保存を止めています');
+if(saveLoadError){showRecovery();msg('セーブデータを読み込めなかったため、元データを守るため保存を止めています')}
 })();
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}</script>
