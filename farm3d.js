@@ -303,6 +303,7 @@ let heroState = 'idle'; // idle|walk|run|water|magic|harvest|wave|bow|sit
 let actionT = 0, actionDur = 0, pendingPlotAction = null, activePlot = null;
 let heroSpeedNow = HERO_SPEED;
 const bones = {};
+const additiveActions = {}; let currentAdditive = null;
 const particleSystems = [];
 const _q = new THREE.Quaternion(), _axisX = new THREE.Vector3(1, 0, 0);
 const HERO_TARGET_HEIGHT = 1.65;
@@ -382,9 +383,14 @@ function playOneShot(name) {
   actionT = 0; actionDur = heroActions[name].getClip().duration;
   oneShotAction = playOnly(name, true);
   statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
-  if (name === 'Magic') spawnMagicSparkles();
+  if (name === 'Magic') { playAdditive('MagicRaise'); spawnMagicSparkles(); }
 }
 // 水やり・収穫：専用クリップが無いため Idle を土台に骨の上書きで演じる
+function playAdditive(name) {
+  if (currentAdditive) currentAdditive.stop();
+  currentAdditive = additiveActions[name] || null;
+  if (currentAdditive) { currentAdditive.reset(); currentAdditive.enabled = true; currentAdditive.setEffectiveWeight(1); currentAdditive.play(); }
+}
 function playFarmAction(type, plot) {
   if (sitting) { sitting = false; const b = document.querySelector('[data-action="Sit"]'); if (b) b.setAttribute('aria-pressed', 'false'); }
   heroMoving = false;
@@ -394,6 +400,7 @@ function playFarmAction(type, plot) {
   if (activePlot) hero.rotation.y = Math.atan2(activePlot.x - hero.position.x, activePlot.z - hero.position.z);
   oneShotAction = null;
   playOnly('Idle');
+  playAdditive(type === 'water' ? 'WaterArm' : 'HarvestBend');
   statusEl.textContent = type === 'water' ? '水やりしているよ' : '収穫しているよ';
   if (type === 'water') spawnWaterDrops(activePlot);
 }
@@ -456,6 +463,39 @@ loadHeroModel().then(gltf => {
     model.traverse(o => { if (o.isBone || ['armL','armR','foreL','foreR','torso','head','hips'].includes(o.name)) bones[o.name] = o; });
     mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) heroActions[clip.name] = mixer.clipAction(clip);
+    // 魔法・水やり・収穫の加算モーション（既存クリップの上に重ねる）
+    const qx = a => { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), a); return [q.x,q.y,q.z,q.w]; };
+    const track = (bone, times, angles) => new THREE.QuaternionKeyframeTrack(bone + '.quaternion', times, angles.flatMap(qx));
+    const mkAdditive = (name, dur, tracks) => {
+      const clip = new THREE.AnimationClip(name, dur, tracks);
+      THREE.AnimationUtils.makeClipAdditive(clip);
+      const act = mixer.clipAction(clip);
+      act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true;
+      additiveActions[name] = act;
+    };
+    mkAdditive('MagicRaise', 4, [
+      track('armR', [0, 1.2, 3.2, 4], [0, -2.9, -2.9, 0]),
+      track('armL', [0, 1.2, 3.2, 4], [0, -2.65, -2.65, 0]),
+      track('foreR', [0, 1.2, 3.2, 4], [0, -0.35, -0.35, 0]),
+      track('foreL', [0, 1.2, 3.2, 4], [0, -0.35, -0.35, 0]),
+      track('torso', [0, 1.2, 3.2, 4], [0, -0.14, -0.14, 0]),
+      track('head', [0, 1.2, 3.2, 4], [0, -0.22, -0.22, 0])
+    ]);
+    mkAdditive('WaterArm', 2.4, [
+      track('armR', [0, 0.5, 1.0, 1.5, 2.0, 2.4], [0, -1.25, -1.05, -1.3, -1.1, 0]),
+      track('foreR', [0, 0.5, 2.0, 2.4], [0, -0.3, -0.3, 0]),
+      track('armL', [0, 0.5, 2.0, 2.4], [0, -0.35, -0.35, 0]),
+      track('torso', [0, 0.5, 2.0, 2.4], [0, 0.24, 0.24, 0]),
+      track('head', [0, 0.5, 2.0, 2.4], [0, 0.18, 0.18, 0])
+    ]);
+    mkAdditive('HarvestBend', 1.8, [
+      track('torso', [0, 0.7, 1.2, 1.8], [0, 0.85, 0.85, 0]),
+      track('head', [0, 0.7, 1.2, 1.8], [0, 0.25, 0.25, 0]),
+      track('armR', [0, 0.7, 1.2, 1.8], [0, -0.75, -0.75, 0]),
+      track('armL', [0, 0.7, 1.2, 1.8], [0, -0.75, -0.75, 0]),
+      track('foreR', [0, 0.7, 1.2, 1.8], [0, -0.4, -0.4, 0]),
+      track('foreL', [0, 0.7, 1.2, 1.8], [0, -0.4, -0.4, 0])
+    ]);
     // Walk はその場足ぶみ。原本メモの「1秒に約0.46m（拡大倍率をかける）」に
     // 移動速度を合わせ、足がすべらないように再生速度を決める。
     if (heroActions.Walk) heroActions.Walk.timeScale = HERO_SPEED / (0.46 * heroScale);
@@ -490,6 +530,7 @@ function setHeroTargetFromScreen(clientX, clientY) {
   const rec = plotHits.length ? plotHits[0].object.userData.plot : null;
   if (sitting) setSitting(false);
   stopOneShot();
+  if (currentAdditive) { currentAdditive.stop(); currentAdditive = null; }
   if (rec) {
     heroTarget.set(rec.x, 0, rec.z + 2.3);
     pendingPlotAction = { type: rec.grown ? 'harvest' : 'water', plot: rec };
@@ -585,7 +626,6 @@ function animate() {
   // 農作業・魔法の骨上書き（クリップの上に重ねる）
   if (['magic', 'water', 'harvest'].includes(heroState)) {
     actionT += dt;
-    applyActionOverlay(actionT / actionDur);
     if (heroState !== 'magic' && actionT >= actionDur) finishFarmAction();
   }
   updateParticles(dt);
