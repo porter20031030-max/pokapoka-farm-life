@@ -153,7 +153,7 @@ const mailboxPost = new THREE.Group();
 mailboxPost.add(box(0.14, 0.9, 0.14, 0x8a6248, 0, 0.45, 0));
 mailboxPost.add(box(0.62, 0.5, 0.45, 0xd96a5a, 0, 1.1, 0));
 mailboxPost.position.set(-3.8, 0, 5.2);
-island.add(post);
+island.add(mailboxPost);
 
 // --- Waterfall ---
 function makeWaterfall(x, z, rotY) {
