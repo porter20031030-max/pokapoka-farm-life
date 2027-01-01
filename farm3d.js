@@ -472,10 +472,10 @@ function playOneShot(name) {
   heroState = name.toLowerCase();
   actionT = 0; actionDur = heroActions[name].getClip().duration;
   oneShotAction = name === 'Magic' ? null : playOnly(name, true);
-  if (name === 'Magic') { playOnly('Idle'); setTimeout(() => { if (heroState === 'magic') { heroState = 'idle'; playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; } }, 4100); }
+  if (name === 'Magic') { playOnly('Idle'); setTimeout(() => { if (heroState === 'magic') { heroState = 'idle'; playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; } }, 6100); }
   statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
   if (name === 'Magic') {
-    playAdditive('MagicRaise'); spawnMagicSparkles();
+    playAdditive('MagicRaise'); spawnMagicSparkles(); setTimeout(() => { if (heroState === 'magic') spawnMagicSparkles(); }, 1600); setTimeout(() => { if (heroState === 'magic') spawnMagicSparkles(); }, 3200);
     const p = nearestPlot();
     const nearIds = plots.filter((q) => Math.hypot(q.x - hero.position.x, q.z - hero.position.z) < 7).map((q) => q.id);
     try {
@@ -605,12 +605,12 @@ loadHeroModel().then(gltf => {
       additiveActions[name] = act;
     };
     mkAdditive('MagicRaise', 4, [
-      track('armR', [0, 1.2, 3.2, 4], [0, -2.55, -2.55, 0]),
-      track('armL', [0, 1.2, 3.2, 4], [0, -2.55, -2.55, 0]),
-      track('foreR', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
-      track('foreL', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
-      track('torso', [0, 1.2, 3.2, 4], [0, -0.14, -0.14, 0]),
-      track('head', [0, 1.2, 3.2, 4], [0, -0.22, -0.22, 0])
+      track('armR', [0, 1.6, 4.8, 6], [0, -2.8, -2.8, 0]),
+      track('armL', [0, 1.6, 4.8, 6], [0, -2.8, -2.8, 0]),
+      track('foreR', [0, 1.6, 4.8, 6], [0, -0.25, -0.25, 0]),
+      track('foreL', [0, 1.6, 4.8, 6], [0, -0.25, -0.25, 0]),
+      track('torso', [0, 1.6, 4.8, 6], [0, -0.14, -0.14, 0]),
+      track('head', [0, 1.6, 4.8, 6], [0, -0.22, -0.22, 0])
     ]);
     mkAdditive('WaterArm', 2.4, [
       track('armR', [0, 0.5, 1.0, 1.5, 2.0, 2.4], [0, -1.25, -1.05, -1.3, -1.1, 0]),
@@ -755,7 +755,7 @@ function animate() {
     }
   }
   if (mixer) mixer.update(dt);
-  if (heroState === 'magic') hero.position.y = Math.sin(Math.min(actionT / 4, 1) * Math.PI) * 0.32;
+  if (heroState === 'magic') hero.position.y = Math.sin(Math.min(actionT / 6, 1) * Math.PI) * 0.5;
   else if (!heroMoving) hero.position.y = 0;
   // 農作業・魔法の骨上書き（クリップの上に重ねる）
   if (['magic', 'water', 'harvest', 'till', 'plant'].includes(heroState)) {
