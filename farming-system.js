@@ -14,6 +14,34 @@
  * 未確定の季節・作物・肥料・品質ルールは外部設定で追加できる。
  */
 
+export const WATERING_MAGIC_MILESTONES = Object.freeze([
+  { id: "basic", requiredUses: 0 },
+  { id: "trained", requiredUses: 100 },
+  { id: "skilled", requiredUses: 300 },
+  { id: "mastered", requiredUses: 500 }
+]);
+
+/** 水やり魔法の熟練段階。魔力軽減量・効果範囲は魔法システム側の設定で決める。 */
+export function getWateringMagicMastery(uses) {
+  if (!Number.isInteger(uses) || uses < 0) {
+    throw new FarmingError("INVALID_MAGIC_USES", "水やり魔法の使用回数が正しくありません。");
+  }
+  let current = WATERING_MAGIC_MILESTONES[0];
+  let next = null;
+  for (let i = 0; i < WATERING_MAGIC_MILESTONES.length; i++) {
+    const milestone = WATERING_MAGIC_MILESTONES[i];
+    if (uses >= milestone.requiredUses) current = milestone;
+    else { next = milestone; break; }
+  }
+  return {
+    tier: current.id,
+    uses,
+    nextMilestone: next?.requiredUses ?? null,
+    usesToNext: next ? next.requiredUses - uses : 0,
+    maxed: next === null
+  };
+}
+
 export const FARMING_RULES = Object.freeze({
   initialStamina: 100,
   tillCost: 5,
@@ -260,6 +288,41 @@ export class FarmingSystem {
     plot.wateredOnDay = this.state.day;
     this.addLog("water", { plotId, cropId: plot.cropId });
     return this.getState();
+  }
+
+  /**
+   * 水やり魔法で複数区画を一度に潤す。
+   * 魔力消費と対象範囲の決定は魔法システム側で行い、ここでは畑の状態だけ更新する。
+   * 体力は消費せず、作物なし・本日水やり済みの区画は skipped に返す。
+   */
+  waterWithMagic(plotIds) {
+    if (!Array.isArray(plotIds) || plotIds.length === 0) {
+      throw new FarmingError("INVALID_PLOT_LIST", "魔法の対象区画が指定されていません。");
+    }
+    const watered = [];
+    const skipped = [];
+    const seen = new Set();
+    // 全IDを先に解決し、不正なIDが混ざっていても途中まで水やりされないようにする。
+    const resolved = plotIds.map(plotId => ({ plotId, plot: this.getPlot(plotId) }));
+    for (const { plotId, plot } of resolved) {
+      if (seen.has(plotId)) {
+        skipped.push({ plotId, reason: "DUPLICATE_TARGET" });
+        continue;
+      }
+      seen.add(plotId);
+      if (!plot.cropId) {
+        skipped.push({ plotId, reason: "NO_CROP" });
+        continue;
+      }
+      if (plot.wateredOnDay === this.state.day) {
+        skipped.push({ plotId, reason: "ALREADY_WATERED" });
+        continue;
+      }
+      plot.wateredOnDay = this.state.day;
+      watered.push({ plotId, cropId: plot.cropId });
+      this.addLog("magic_water", { plotId, cropId: plot.cropId });
+    }
+    return { watered, skipped, state: this.getState() };
   }
 
   addFertilizer(fertilizerId, amount = 1) {

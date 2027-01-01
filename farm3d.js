@@ -477,13 +477,13 @@ function playOneShot(name) {
   if (name === 'Magic') {
     playAdditive('MagicRaise'); spawnMagicSparkles();
     const p = nearestPlot();
-    if (p && farm.getPlotSummary(p.id).cropId) {
-      try {
-        farm.applyMagicBlessing(p.id, { growthBonus: 1, qualityBonus: 1 });
-        saveFarm(); refreshPlotVisuals();
-        statusEl.textContent = '魔法を使っているよ（近くの作物に祝福！）';
-      } catch {}
-    }
+    const nearIds = plots.filter((q) => Math.hypot(q.x - hero.position.x, q.z - hero.position.z) < 7).map((q) => q.id);
+    try {
+      const res = farm.waterWithMagic(nearIds);
+      if (p && farm.getPlotSummary(p.id).cropId) farm.applyMagicBlessing(p.id, { growthBonus: 1, qualityBonus: 1 });
+      saveFarm(); refreshPlotVisuals();
+      if (res.watered.length) statusEl.textContent = `水やり魔法！${res.watered.length}区画に水が降ったよ`;
+    } catch {}
   }
 }
 // 水やり・収穫：専用クリップが無いため Idle を土台に骨の上書きで演じる
