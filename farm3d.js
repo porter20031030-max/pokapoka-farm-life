@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createFarmingSystem, FarmingError } from './farming-system.js';
+import { createCookingSystem } from './cooking-system.js';
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -237,6 +238,10 @@ if (!farm) {
     farm.plant(`plot_${i + 1}`, i % 2 ? 'eggplant' : 'sweet_potato');
   }
 }
+const COOK_SAVE_KEY = 'pokapoka-cooking-v1';
+const cooking = createCookingSystem({});
+try { const cs = JSON.parse(localStorage.getItem(COOK_SAVE_KEY) || 'null'); if (cs) cooking.loadState(cs); } catch {}
+function saveCooking() { try { localStorage.setItem(COOK_SAVE_KEY, JSON.stringify(cooking.getStateForSave())); } catch {} }
 function saveFarm() {
   try { localStorage.setItem(FARM_SAVE_KEY, JSON.stringify(farm.getState())); } catch {}
 }
@@ -595,6 +600,14 @@ document.querySelectorAll('#actions button').forEach(btn => {
       }
       saveFarm();
       farmHud(bought.length ? `種を注文したよ：${bought.join('・')}` : '買える種がないよ');
+    }
+    else if (name === 'Craft') {
+      let made = null;
+      for (const recipe of cooking.getRecipeCatalog()) {
+        try { cooking.craft(recipe.id, farm); made = recipe; break; } catch {}
+      }
+      saveFarm(); saveCooking();
+      farmHud(made ? `${made.name}を作ったよ🍳` : '材料が足りないよ。作物を収穫してね');
     }
     else if (name === 'Water') playFarmAction('water');
     else if (name === 'Harvest') playFarmAction('harvest');
