@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createFarmingSystem, FarmingError } from './farming-system.js';
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -163,7 +164,7 @@ for (let row = 0; row < 3; row++) {
       }
     }
     plot.position.set(x, 0, z);
-    const rec = { group: plot, x, z, grown: sprouts.length > 0, wet: false, sprouts, soilMats: [soil.material, ...ridges.map(r => r.material)], timer: 0 };
+    const rec = { id: `plot_${plots.length + 1}`, group: plot, x, z, grown: false, wet: false, sprouts, soilMats: [soil.material, ...ridges.map(r => r.material)], timer: 0 };
     plot.traverse(o => { o.userData.plot = rec; });
     plots.push(rec);
     fieldGroup.add(plot);
@@ -171,6 +172,37 @@ for (let row = 0; row < 3; row++) {
 }
 scene.add(fieldGroup);
 scene.add(label('畑 12区画', -6.75, 2.1, -9.6, 0.9));
+// --- 農業システム（ChatGPT製モジュール）接続 ---
+const farm = createFarmingSystem({ season: 'autumn', money: 500 });
+farm.addSeeds('sweet_potato', 12);
+farm.addSeeds('eggplant', 6);
+// 初期状態：6区画は耕して植え済み（成長段階ばらばら）、残りは未耕作
+for (let i = 0; i < 6; i++) {
+  farm.till(`plot_${i + 1}`);
+  farm.plant(`plot_${i + 1}`, i % 2 ? 'eggplant' : 'sweet_potato');
+}
+function refreshPlotVisuals() {
+  const st = farm.getState();
+  for (const p of plots) {
+    const s = farm.getPlotSummary(p.id);
+    const watered = s.wateredOnDay === st.day;
+    p.grown = s.status === 'ready';
+    p.wet = watered;
+    const soilColor = s.soil === 'untilled' ? 0xa88a68 : watered ? 0x5f4230 : 0x8a6248;
+    p.soilMats.forEach(m => m.color.set(soilColor));
+    if (s.cropId) {
+      if (p.sprouts.length === 0) growSprouts(p, 0.5);
+      const scale = 0.45 + (s.progress || 0) * 0.95;
+      p.sprouts.forEach(sp => { sp.visible = true; sp.scale.setScalar(scale); sp.material.color.set(s.status === 'ready' ? 0xd9a441 : 0x7fbf6a); });
+    } else {
+      p.sprouts.forEach(sp => { sp.visible = false; });
+    }
+  }
+}
+function farmHud(prefix) {
+  const st = farm.getState();
+  statusEl.textContent = `${prefix}（${st.day}日目・体力${st.stamina}・${st.inventory.money}G）`;
+}
 
 // --- Paddy field (independent) ---
 const paddy = new THREE.Group();
@@ -401,7 +433,7 @@ function playFarmAction(type, plot) {
   oneShotAction = null;
   playOnly('Idle');
   playAdditive(type === 'water' ? 'WaterArm' : 'HarvestBend');
-  statusEl.textContent = type === 'water' ? '水やりしているよ' : '収穫しているよ';
+  statusEl.textContent = { water: '水やりしているよ', harvest: '収穫しているよ', till: '耕しているよ', plant: '種をまいているよ' }[type];
   if (type === 'water') spawnWaterDrops(activePlot);
 }
 function nearestPlot() {
@@ -411,20 +443,27 @@ function nearestPlot() {
 }
 function finishFarmAction() {
   const p = activePlot;
-  if (p && heroState === 'water') {
-    p.wet = true; p.timer = 6;
-    p.soilMats.forEach(m => m.color.set(0x5f4230));
-    if (!p.grown && p.sprouts.length === 0) growSprouts(p, 0.6);
-    statusEl.textContent = '水やり完了！土がしっとりしたよ';
-  } else if (p && heroState === 'harvest') {
-    if (p.grown) {
-      p.grown = false; p.wet = false; p.timer = 14;
-      p.sprouts.forEach(s => { s.visible = false; });
-      p.soilMats.forEach(m => m.color.set(0x8a6248));
+  try {
+    if (p && heroState === 'water') {
+      farm.water(p.id);
+      farmHud('水やり完了！土がしっとりしたよ');
+    } else if (p && heroState === 'harvest') {
+      const { item } = farm.harvest(p.id);
       spawnHarvestPop(p);
-      statusEl.textContent = '収穫できたよ！🧺';
-    } else statusEl.textContent = 'まだ収穫できる作物がないよ';
+      farmHud(`${item.name}を収穫できたよ！🧺`);
+    } else if (p && heroState === 'till') {
+      farm.till(p.id);
+      farmHud('耕したよ。もう一度タップで種まき');
+    } else if (p && heroState === 'plant') {
+      const st = farm.getState();
+      const cropId = (st.inventory.seeds.sweet_potato || 0) > 0 ? 'sweet_potato' : 'eggplant';
+      farm.plant(p.id, cropId);
+      farmHud('種をまいたよ。水やりしてね');
+    }
+  } catch (e) {
+    statusEl.textContent = e instanceof FarmingError ? e.message : 'うまくいかなかったよ';
   }
+  refreshPlotVisuals();
   heroState = 'idle'; activePlot = null;
   playOnly('Idle');
 }
@@ -443,6 +482,11 @@ document.querySelectorAll('#actions button').forEach(btn => {
   btn.addEventListener('click', () => {
     const name = btn.dataset.action;
     if (name === 'Sit') setSitting(!sitting);
+    else if (name === 'NextDay') {
+      const { grown } = farm.advanceDay();
+      refreshPlotVisuals();
+      farmHud(grown.length ? `朝になったよ。${grown.length}区画が育ったよ` : '朝になったよ');
+    }
     else if (name === 'Water') playFarmAction('water');
     else if (name === 'Harvest') playFarmAction('harvest');
     else playOneShot(name);
@@ -533,8 +577,10 @@ function setHeroTargetFromScreen(clientX, clientY) {
   if (currentAdditive) { currentAdditive.stop(); currentAdditive = null; }
   if (rec) {
     heroTarget.set(rec.x, 0, rec.z + 2.3);
-    pendingPlotAction = { type: rec.grown ? 'harvest' : 'water', plot: rec };
-    statusEl.textContent = rec.grown ? '収穫しに行くよ' : '水やりしに行くよ';
+    const s = farm.getPlotSummary(rec.id);
+    const type = s.status === 'ready' ? 'harvest' : s.cropId ? 'water' : s.soil === 'tilled' ? 'plant' : 'till';
+    pendingPlotAction = { type, plot: rec };
+    statusEl.textContent = { harvest: '収穫しに行くよ', water: '水やりしに行くよ', plant: '種をまきに行くよ', till: '耕しに行くよ' }[type];
   } else {
     heroTarget.set(hit.x, 0, hit.z);
     pendingPlotAction = null;
@@ -624,21 +670,11 @@ function animate() {
   }
   if (mixer) mixer.update(dt);
   // 農作業・魔法の骨上書き（クリップの上に重ねる）
-  if (['magic', 'water', 'harvest'].includes(heroState)) {
+  if (['magic', 'water', 'harvest', 'till', 'plant'].includes(heroState)) {
     actionT += dt;
     if (heroState !== 'magic' && actionT >= actionDur) finishFarmAction();
   }
   updateParticles(dt);
-  for (const p of plots) {
-    if (p.timer > 0) {
-      p.timer -= dt;
-      if (p.timer <= 0) {
-        if (p.wet && !p.grown) { p.grown = true; growSprouts(p, 1.25); }
-        else if (!p.grown) growSprouts(p, 0.7);
-      }
-    }
-  }
-
   // clouds drift, waterfalls flow
   for (const c of clouds) {
     c.position.x += c.userData.speed * dt;
@@ -764,3 +800,5 @@ document.getElementById('portraitBtn').addEventListener('click', async () => {
   }
 });
 portraitEl.addEventListener('click', () => portraitEl.classList.remove('open'));
+
+refreshPlotVisuals();
