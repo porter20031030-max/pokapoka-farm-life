@@ -18,6 +18,7 @@ export function createAnimalSystem(options = {}) {
     housing: clone(options.housing || { coop: false, barn: false }),
     animals: clone(options.animals || {}),
     products: clone(options.products || {}),
+    productionProgress: clone(options.productionProgress || {}),
     day: Number.isInteger(options.day) && options.day >= 0 ? options.day : 0,
     log: []
   };
@@ -39,13 +40,16 @@ export function createAnimalSystem(options = {}) {
     if (!definition) throw new AnimalError('UNKNOWN_SPECIES', '動物の種類が見つかりません。');
     if (!positiveInt(amount)) throw new AnimalError('INVALID_AMOUNT', '頭数は1以上の整数にしてください。');
     if (!state.housing[definition.housing]) throw new AnimalError('HOUSING_NOT_BUILT', '先に対応する飼育施設を建築してください。');
-    state.animals[speciesId] = (state.animals[speciesId] || 0) + amount;
+    const previousCount = state.animals[speciesId] || 0;
+    state.animals[speciesId] = previousCount + amount;
+    if (previousCount === 0) state.productionProgress[speciesId] = 0;
     record('animals_added', { speciesId, amount });
     return getAnimalInventory();
   }
   function removeAnimals(speciesId, amount = 1) {
     if (!positiveInt(amount) || (state.animals[speciesId] || 0) < amount) throw new AnimalError('NOT_ENOUGH_ANIMALS', '指定した頭数の動物がいません。');
     state.animals[speciesId] -= amount;
+    if (state.animals[speciesId] === 0) state.productionProgress[speciesId] = 0;
     record('animals_removed', { speciesId, amount });
     return getAnimalInventory();
   }
@@ -58,7 +62,9 @@ export function createAnimalSystem(options = {}) {
         const definition = species[speciesId];
         if (!definition || !state.housing[definition.housing]) continue;
         const interval = definition.daysPerProduct || 1;
-        if (state.day % interval !== 0) continue;
+        state.productionProgress[speciesId] = (state.productionProgress[speciesId] || 0) + 1;
+        if (state.productionProgress[speciesId] < interval) continue;
+        state.productionProgress[speciesId] -= interval;
         const amount = count * (definition.amountPerCycle || 1);
         state.products[definition.productId] = (state.products[definition.productId] || 0) + amount;
         produced.push({ speciesId, productId: definition.productId, amount, day: state.day });
@@ -82,8 +88,15 @@ export function createAnimalSystem(options = {}) {
       totals.set(req.productId, (totals.get(req.productId) || 0) + req.amount);
     }
     for (const [id, amount] of totals) if ((state.products[id] || 0) < amount) throw new AnimalError('NOT_ENOUGH_PRODUCTS', `${id} の在庫が足りません。`);
-    // 料理側の受け入れを先に実行し、成功した場合だけ動物側在庫を減らす。
-    for (const [id, amount] of totals) cooking.addIngredients(id, amount);
+    // 複数品目を一括で受け入れ、途中失敗による片側だけの在庫更新を防ぐ。
+    if (typeof cooking.addIngredientsBatch === 'function') {
+      cooking.addIngredientsBatch([...totals].map(([itemId, amount]) => ({ itemId, amount })));
+    } else if (totals.size === 1) {
+      const [id, amount] = [...totals][0];
+      cooking.addIngredients(id, amount);
+    } else {
+      throw new AnimalError('ATOMIC_TRANSFER_UNAVAILABLE', '複数品目の安全な受け渡しに対応した料理システムが必要です。');
+    }
     for (const [id, amount] of totals) state.products[id] -= amount;
     record('products_transferred_to_cooking', [...totals].map(([productId, amount]) => ({ productId, amount })));
     return { transferred: [...totals].map(([productId, amount]) => ({ productId, amount })), inventory: getProductInventory() };
@@ -97,6 +110,7 @@ export function createAnimalSystem(options = {}) {
     }
     for (const key of ['animals', 'products']) if (Object.values(s[key]).some(v => !Number.isInteger(v) || v < 0)) throw new AnimalError('INVALID_SAVE', '在庫数が不正です。');
     state.housing = clone(s.housing); state.animals = clone(s.animals); state.products = clone(s.products);
+    state.productionProgress = clone(s.productionProgress || {});
     state.day = Number.isInteger(s.day) && s.day >= 0 ? s.day : 0; state.log = Array.isArray(s.log) ? clone(s.log) : [];
     return getState();
   }

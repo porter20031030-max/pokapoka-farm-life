@@ -61,6 +61,17 @@ export function createCookingSystem(options = {}) {
     log('ingredient_added', { itemId, amount });
     return getIngredientInventory();
   }
+  function addIngredientsBatch(items) {
+    if (!Array.isArray(items) || items.length === 0) throw new CookingError('INVALID_BATCH', '材料の一覧を指定してください。');
+    const totals = new Map();
+    for (const item of items) {
+      if (!item || typeof item.itemId !== 'string' || !item.itemId || !validAmount(item.amount)) throw new CookingError('INVALID_AMOUNT', '材料の指定が正しくありません。');
+      totals.set(item.itemId, (totals.get(item.itemId) || 0) + item.amount);
+    }
+    for (const [itemId, amount] of totals) state.pantry[itemId] = (state.pantry[itemId] || 0) + amount;
+    log('ingredients_batch_added', [...totals].map(([itemId, amount]) => ({ itemId, amount })));
+    return getIngredientInventory();
+  }
   function addSeasonings(itemId, amount) {
     if (typeof itemId !== 'string' || !itemId || !validAmount(amount)) throw new CookingError('INVALID_AMOUNT', '調味料の指定が正しくありません。');
     state.seasonings[itemId] = (state.seasonings[itemId] || 0) + amount;
@@ -178,5 +189,5 @@ export function createCookingSystem(options = {}) {
     state.log = Array.isArray(save.state.log) ? clone(save.state.log) : [];
     return getState();
   }
-  return { addIngredients, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getProcessingMachineCatalog, completeSpecialQuest, learnMagicProcessing, getRecipeCatalog, consumeRecipeMaterials, addCraftedOutput, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
+  return { addIngredients, addIngredientsBatch, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getProcessingMachineCatalog, completeSpecialQuest, learnMagicProcessing, getRecipeCatalog, consumeRecipeMaterials, addCraftedOutput, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
 }
