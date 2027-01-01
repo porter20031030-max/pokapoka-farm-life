@@ -492,6 +492,69 @@ export class FarmingSystem {
   getAllPlotVisualStates() {
     return [...this.state.plots, this.state.paddy].map(plot => this.getPlotVisualState(plot.id));
   }
+
+  /**
+   * UI側が区画ごとの操作ボタンを決めるための候補一覧。
+   * 実行可否の最終判定は till/plant/water/harvest 側でも必ず行う。
+   */
+  getPlotActions(plotId) {
+    const visual = this.getPlotVisualState(plotId);
+    const actions = [];
+    if (!visual.cropId) {
+      if (visual.soil === "untilled") actions.push({ id: "till", enabled: this.state.stamina >= this.rules.tillCost });
+      if (visual.soil === "tilled") actions.push({ id: "plant", enabled: true });
+      return actions;
+    }
+    if (!visual.wateredToday) {
+      actions.push({ id: "water", enabled: this.state.stamina >= this.rules.waterCost });
+    }
+    if (visual.harvestReady) actions.push({ id: "harvest", enabled: true });
+    if (!visual.fertilizerId) {
+      const available = Object.values(this.state.inventory.fertilizers || {}).some(amount => amount > 0);
+      if (available) actions.push({ id: "fertilize", enabled: true });
+    }
+    actions.push({ id: "magic_blessing", enabled: true });
+    return actions;
+  }
+
+  /**
+   * 季節変更前に、消滅対象をUIで知らせるためのプレビュー。
+   * このメソッド自体はセーブデータを変更しない。
+   */
+  getSeasonTransitionPreview(nextSeason) {
+    const seasonChanged = nextSeason !== this.state.season;
+    const cropsToClear = seasonChanged
+      ? [...this.state.plots, this.state.paddy]
+          .filter(plot => plot.cropId)
+          .map(plot => ({ plotId: plot.id, cropId: plot.cropId, cropName: this.getCrop(plot.cropId).name }))
+      : [];
+    return {
+      fromSeason: this.state.season,
+      toSeason: nextSeason,
+      seasonChanged,
+      cropsToClear,
+      affectedPlotCount: cropsToClear.length
+    };
+  }
+
+  /** 集約した農場情報。ホーム画面や農業メニューで利用する。 */
+  getFarmOverview() {
+    const visuals = this.getAllPlotVisualStates();
+    const planted = visuals.filter(plot => plot.cropId);
+    const ready = planted.filter(plot => plot.harvestReady);
+    return {
+      day: this.state.day,
+      season: this.state.season,
+      stamina: this.state.stamina,
+      maxStamina: this.rules.initialStamina,
+      money: this.state.inventory.money,
+      plantedCount: planted.length,
+      emptyCount: visuals.length - planted.length,
+      harvestReadyCount: ready.length,
+      wateredTodayCount: planted.filter(plot => plot.wateredToday).length,
+      plots: visuals
+    };
+  }
 }
 
 export function createFarmingSystem(options) {
