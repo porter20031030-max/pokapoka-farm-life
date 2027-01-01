@@ -1265,7 +1265,7 @@ refreshPlotVisuals();
 
 // --- 持ち物欄（絵本調アイコン） ---
 const ICONS = {
-  seed: '<path d="M14 12 L34 12 L37 42 Q24 46 11 42Z" fill="#e8d3ae" stroke="#b89a6a" stroke-width="2.5"/><path d="M14 12 Q24 6 34 12 L33 18 Q24 14 15 18Z" fill="#c9a86a" stroke="#a8895a" stroke-width="2"/><rect x="17" y="23" width="14" height="12" rx="3" fill="#fffaf0" stroke="#cbb59d" stroke-width="2"/><path d="M24 33 Q24 27 29 26 Q29 32 24 33 M24 33 Q24 28 20 27 Q20 32 24 33" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="1.6"/>',
+  seed: '<path d="M15 13 Q24 9 33 13 L36 40 Q35 44 30 44 L18 44 Q13 44 12 40Z" fill="#f0dcb2" stroke="#b89a6a" stroke-width="2.4" stroke-linejoin="round"/><path d="M15 13 Q24 17 33 13 L32 19 Q24 22 16 19Z" fill="#d9b87c" stroke="#b89a6a" stroke-width="2"/><path d="M16 22 L15 41 M32 22 L33 41" stroke="#d9c49a" stroke-width="1.6" stroke-dasharray="3 3"/><rect x="17" y="24" width="14" height="13" rx="4" fill="#fffaf0" stroke="#cbb59d" stroke-width="2"/><path d="M24 35 Q24 29 29.5 28 Q29.5 34 24 35 M24 35 Q24 30 19.5 29 Q19.5 34.5 24 35" fill="#8fce72" stroke="#5d9c4e" stroke-width="1.7" stroke-linejoin="round"/>',
   sweet_potato: '<path d="M10 30 Q14 16 30 15 Q40 16 38 27 Q35 39 21 38 Q11 37 10 30Z" fill="#b06a9a" stroke="#8a4a74" stroke-width="2.5"/><path d="M24 15 Q26 8 34 7 Q33 15 25 16" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
   eggplant: '<path d="M28 14 Q40 20 37 32 Q34 42 24 41 Q15 39 16 29 Q17 18 28 14Z" fill="#6b4a9a" stroke="#4a3070" stroke-width="2.5"/><path d="M22 16 Q24 8 32 7 L30 15 Q26 18 22 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/>',
   tomato: '<circle cx="24" cy="29" r="14" fill="#e86a4a" stroke="#c44a30" stroke-width="2.5"/><path d="M24 16 L20 9 L24 12 L28 8 L28 15 Q33 12 35 16 Q29 19 24 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/><ellipse cx="18" cy="24" rx="4" ry="6" fill="#f6a58a" opacity=".7"/>',
@@ -1281,6 +1281,10 @@ const ICONS = {
   dish: '<path d="M8 28 Q24 20 40 28 Q38 40 24 40 Q10 40 8 28Z" fill="#f2a65a" stroke="#d9823a" stroke-width="2.5"/><path d="M16 20 Q19 14 16 9 M26 20 Q29 14 26 9" stroke="#c3a6e8" stroke-width="2.5" fill="none" stroke-linecap="round"/>',
 };
 function iconSvg(id) {
+  if (id.startsWith('seed:')) {
+    const crop = ICONS[id.slice(5)] || '';
+    return `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS.seed}<g transform="translate(13.5,20) scale(.44)">${crop}</g></svg>`;
+  }
   return `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[id] || ICONS.dish}</svg>`;
 }
 function bagSection(title, items) {
@@ -1289,7 +1293,7 @@ function bagSection(title, items) {
     `<div class="bagItem">${iconSvg(it.icon)}${it.name}<br>×${it.amount}</div>`).join('')}</div>`;
 }
 function renderBag() {
-  const seeds = farm.getSeedInventory().map((s) => ({ icon: 'seed', name: `${s.name}の種`, amount: s.amount ?? s.count ?? s.owned ?? 0 }));
+  const seeds = farm.getSeedInventory().map((s) => ({ icon: 'seed:' + s.cropId, name: `${s.name}の種`, amount: s.amount ?? s.count ?? s.owned ?? 0 }));
   const produce = farm.getProduceInventory().map((p) => ({
     icon: p.cropId || p.id, name: p.name || p.cropName || p.cropId,
     amount: p.amount ?? p.total ?? Object.values(p.byQuality || p.qualities || {}).reduce((a, b) => a + b, 0),
