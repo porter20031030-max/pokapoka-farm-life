@@ -120,6 +120,9 @@ export class FarmingSystem {
   constructor(options = {}) {
     this.rules = { ...FARMING_RULES, ...(options.rules || {}) };
     this.crops = { ...DEFAULT_CROPS, ...(options.crops || {}) };
+    // 魔法作物は通常作物と分離し、具体的な種類・価格・成長日数を後から設定できる。
+    // ここでは正式な魔法作物の内容を固定せず、MUSE側の温室実装と独立して管理する。
+    this.magicCrops = clone(options.magicCrops || {});
     this.fertilizers = { ...DEFAULT_FERTILIZERS, ...(options.fertilizers || {}) };
     this.qualityTiers = options.qualityTiers || [
       { id: "normal", minScore: 0, priceMultiplier: 1 },
@@ -531,6 +534,29 @@ export class FarmingSystem {
         amount,
         season: this.crops[cropId]?.season || null,
         plotType: this.crops[cropId]?.plotType || "normal"
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  }
+
+  /**
+   * 魔法作物専用温室向けの拡張カタログ。
+   * magicCrops は createFarmingSystem({ magicCrops: { ... } }) で注入する。
+   * 通常畑の季節カタログには混ぜず、正式な作物バランスは別途設定可能。
+   */
+  getMagicCropCatalog() {
+    return Object.values(this.magicCrops)
+      .filter(crop => crop && typeof crop.id === "string" && typeof crop.name === "string")
+      .map(crop => ({
+        id: crop.id, name: crop.name,
+        plotType: "magic_greenhouse",
+        growthDays: Number.isFinite(crop.growthDays) ? crop.growthDays : null,
+        seedPrice: Number.isFinite(crop.seedPrice) ? crop.seedPrice : null,
+        sellPrice: Number.isFinite(crop.sellPrice) ? crop.sellPrice : null,
+        description: typeof crop.description === "string" ? crop.description : "",
+        seasonIndependent: true,
+        configured: Number.isFinite(crop.growthDays) && crop.growthDays > 0 &&
+          Number.isFinite(crop.seedPrice) && crop.seedPrice >= 0 &&
+          Number.isFinite(crop.sellPrice) && crop.sellPrice >= 0
       }))
       .sort((a, b) => a.name.localeCompare(b.name, "ja"));
   }
