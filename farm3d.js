@@ -156,14 +156,47 @@ for (let i = 0; i < 70; i++) {
     island.add(ball(.11, fc, x - .35, s * .95, z - .15));
   }
 }
-// 石畳の道（十字＋横道）
-const pathMat = { roughness: 1 };
-island.add(box(1.7, 0.06, 27.5, 0xe8d9b8, 0, 0.03, 3.9, pathMat));
-island.add(box(1.5, 0.06, 24, 0xe8d9b8, -9.5, 0.03, -2, pathMat));
-island.add(box(1.5, 0.06, 24, 0xe8d9b8, 9.5, 0.03, -2, pathMat));
-island.add(box(44, 0.06, 1.6, 0xe8d9b8, 0, 0.03, 3.2, pathMat));
-island.add(box(44, 0.06, 1.5, 0xe8d9b8, 0, 0.03, -9.8, pathMat));
-island.add(box(30, 0.06, 1.5, 0xe8d9b8, 0, 0.03, 11.5, pathMat));
+// 石畳の道（施設・予定地に被らない区間だけ敷く）
+const pathTexC = document.createElement('canvas'); pathTexC.width = pathTexC.height = 256;
+{
+  const g = pathTexC.getContext('2d');
+  g.fillStyle = '#e3d2ac'; g.fillRect(0, 0, 256, 256);
+  const cols = ['#eadbb8', '#dcc79e', '#f0e2c2', '#d4bd92'];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    g.fillStyle = cols[(x + y) % 4];
+    g.beginPath(); g.roundRect(x * 64 + 4, y * 64 + 4, 56, 56, 14); g.fill();
+    g.strokeStyle = 'rgba(165,140,100,.6)'; g.lineWidth = 3; g.stroke();
+  }
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150,125,90,${Math.random() * .18})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+}
+const pathTexture = new THREE.CanvasTexture(pathTexC);
+pathTexture.wrapS = pathTexture.wrapT = THREE.RepeatWrapping;
+pathTexture.colorSpace = THREE.SRGBColorSpace;
+function pathSeg(x1, z1, x2, z2, w = 1.6) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const tex = pathTexture.clone(); tex.needsUpdate = true; tex.repeat.set(len / 1.6, 1);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, w),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+  m.position.set((x1 + x2) / 2, .035, (z1 + z2) / 2);
+  m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+  m.receiveShadow = true; island.add(m);
+}
+// 中央の縦道：階段〜畑南〜家前（畑の中は通らない）
+pathSeg(0, 17.8, 0, 2.6, 1.8);
+pathSeg(0, -8.8, 0, -11.2, 1.8);
+// 畑の左右の縦道（動物小屋・水田の手前で止める）
+pathSeg(-9.5, 12.8, -9.5, -10.6, 1.5);
+pathSeg(9.5, 12.8, 9.5, -10.6, 1.5);
+// 横道：畑の南（予定地の南側を通る）
+pathSeg(-9.5, 3.2, 9.5, 3.2, 1.6);
+pathSeg(-9.5, 3.2, -16, 3.2, 1.5);   // 動物小屋の南
+pathSeg(9.5, 3.2, 11.2, 3.2, 1.5);   // 水田・作業場の西で止める
+// 横道：畑の北（家・温室の南、鶏小屋予定地には入らない）
+pathSeg(-9.5, -9.8, 9.5, -9.8, 1.5);
+pathSeg(-9.5, -9.8, -16, -9.8, 1.5); // 動物小屋の北
+pathSeg(9.5, -9.8, 11.2, -9.8, 1.5); // 水田の西で止める
+// 前庭の横道
+pathSeg(-9.5, 11.5, 9.5, 11.5, 1.5);
 // 手前の階段
 for (let i = 0; i < 5; i++) island.add(box(3.2, 0.32, 0.9, 0xc9a189, 0, -0.2 - i * 0.34, 18.1 + i * 0.85));
 // 柵
@@ -180,11 +213,17 @@ function fenceRun(x1, z1, x2, z2) {
   rail2.rotation.y = rail.rotation.y;
   island.add(rail2);
 }
+// 畑の柵（南に門）
 fenceRun(-7.2, -8.6, 7.2, -8.6); fenceRun(-7.2, 2.2, -1.6, 2.2); fenceRun(1.6, 2.2, 7.2, 2.2);
 fenceRun(-7.2, -8.6, -7.2, 2.2); fenceRun(7.2, -8.6, 7.2, 2.2);
-fenceRun(-21, -8.6, -11, -8.6); fenceRun(-21, 2.2, -11, 2.2); fenceRun(-21, -8.6, -21, 2.2); fenceRun(-11, -8.6, -11, -1); fenceRun(-11, 0.5, -11, 2.2);
-fenceRun(11, -8.6, 21, -8.6); fenceRun(21, -8.6, 21, 2.2);
-fenceRun(-21, 13.5, -2.2, 13.5); fenceRun(2.2, 13.5, 21, 13.5);
+// 動物小屋予定地の柵（予定地の外周ぴったり・東に門）
+fenceRun(-20.9, -8.2, -11.1, -8.2); fenceRun(-20.9, 1.8, -11.1, 1.8);
+fenceRun(-20.9, -8.2, -20.9, 1.8); fenceRun(-11.1, -8.2, -11.1, -1.2); fenceRun(-11.1, .4, -11.1, 1.8);
+// 鶏小屋予定地の柵（予定地の外周ぴったり・西に門）
+fenceRun(17.3, -10, 23.9, -10); fenceRun(17.3, 0, 23.9, 0);
+fenceRun(23.9, -10, 23.9, 0); fenceRun(17.3, -10, 17.3, -6.2); fenceRun(17.3, -4.6, 17.3, 0);
+// 前庭の柵（階段の両脇）
+fenceRun(-10.5, 13.5, -2.2, 13.5); fenceRun(2.2, 13.5, 10.5, 13.5);
 // ランプ
 function lamp(x, z) {
   const g = new THREE.Group();
@@ -620,7 +659,7 @@ function tree(x, z, s = 1) {
   grp.position.set(x, 0, z); grp.scale.setScalar(s);
   scene.add(grp);
 }
-tree(-21.5, -14, 1.2); tree(-12, -15.5, 1.05); tree(8, -15.8, 1.1); tree(22.5, -8, 1.05); tree(-22.5, 6, 1.15); tree(22.5, 12, 1.0); tree(-18, 15.5, 1.0); tree(19, 16, 0.95); tree(-7, -15.8, 0.95); tree(-22, -2, 1.0);
+tree(-22.8, -13.5, 1.2); tree(-13, -16.2, 1.05); tree(7.5, -16.4, 1.1); tree(-23.2, 5.5, 1.15); tree(23.4, 13.5, 1.0); tree(-18.5, 15.8, 1.0); tree(19.5, 16.2, 0.95); tree(-7.5, -16.4, 0.95); tree(-23.4, -11.5, 1.0); tree(12.5, -16.6, 0.9);
 const flowerGeo = new THREE.SphereGeometry(0.14, 8, 6);
 const flowerColors = [0xf6b8c1, 0xf9dc8a, 0xc3b2ea, 0xffffff];
 for (let i = 0; i < 36; i++) {
