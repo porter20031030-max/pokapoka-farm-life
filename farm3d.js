@@ -278,9 +278,9 @@ for (let i = 0; i < 24; i++) {
   tuft.castShadow = true;
   paddy.add(tuft);
 }
-paddy.position.set(16, 0, -4.5);
+paddy.position.set(14.2, 0, -5); paddy.rotation.y = Math.PI / 2;
 scene.add(paddy);
-scene.add(label('水田', 16, 2.0, -8, 0.85));
+scene.add(label('水田', 14.2, 2.0, -9.6, 0.85));
 
 // --- Small starter house ---
 const house = new THREE.Group();
@@ -330,10 +330,17 @@ craft.add(box(2.4, 0.18, 1.2, 0xc9a189, 0, 0.85, 0));
 [[-1.05, -0.45], [1.05, -0.45], [-1.05, 0.45], [1.05, 0.45]].forEach(([x, z]) => craft.add(box(0.14, 0.85, 0.14, 0xa9744f, x, 0.43, z)));
 craft.add(box(0.7, 0.35, 0.5, 0xe5989b, -0.6, 1.12, 0));
 craft.add(cyl(0.16, 0.2, 0.55, 0x9fd4e8, 0.55, 1.22, 0, 10));
-craft.position.set(15.5, 0, 10.5);
-craft.rotation.y = 0.3;
+craft.position.set(14.2, 0, 5.2);
+// 屋根付き作業場：柱＋切妻屋根＋窯
+[[-2.2, -1.6], [2.2, -1.6], [-2.2, 1.6], [2.2, 1.6]].forEach(([x, z]) => craft.add(box(0.18, 2.6, 0.18, 0xa9744f, x, 1.3, z)));
+const craftRoofL = box(5.4, 0.14, 2.3, 0xe5989b, 0, 3.05, -0.95);
+craftRoofL.rotation.x = 0.42; craft.add(craftRoofL);
+const craftRoofR = box(5.4, 0.14, 2.3, 0xe5989b, 0, 3.05, 0.95);
+craftRoofR.rotation.x = -0.42; craft.add(craftRoofR);
+craft.add(cyl(0.55, 0.7, 1.1, 0xcbb59d, 1.7, 0.55, 0.9, 12));
+craft.add(ball(0.3, 0xf2a65a, 1.7, 0.55, 1.55, { emissive: 0xcc6600, emissiveIntensity: 0.7 }));
 scene.add(craft);
-scene.add(label('クラフト', 15.5, 2.3, 10.5, 0.85));
+scene.add(label('クラフト作業場', 14.2, 4.4, 5.2, 0.85));
 
 // --- Reserved empty spaces: greenhouse / animal barn ---
 function reservedSpace(x, z, w, d, text) {
@@ -358,7 +365,7 @@ function reservedSpace(x, z, w, d, text) {
   scene.add(label(text, x, 2.0, z + d / 2, 0.9));
 }
 reservedSpace(16, -13.8, 8.4, 5, '温室 予定地');
-reservedSpace(16, 3.8, 8.4, 6.4, '鶏小屋 予定地');
+reservedSpace(20.6, -5, 6.2, 9.6, '鶏小屋 予定地');
 reservedSpace(-16, -3.2, 9.4, 9.6, '動物小屋 予定地');
 
 // --- Trees & flowers (light decoration) ---
