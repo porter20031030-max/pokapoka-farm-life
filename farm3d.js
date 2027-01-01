@@ -600,8 +600,8 @@ loadHeroModel().then(gltf => {
       additiveActions[name] = act;
     };
     mkAdditive('MagicRaise', 4, [
-      track('armR', [0, 1.2, 3.2, 4], [0, -2.95, -2.95, 0]),
-      track('armL', [0, 1.2, 3.2, 4], [0, -2.95, -2.95, 0]),
+      track('armR', [0, 1.2, 3.2, 4], [0, -2.55, -2.55, 0]),
+      track('armL', [0, 1.2, 3.2, 4], [0, -2.55, -2.55, 0]),
       track('foreR', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
       track('foreL', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
       track('torso', [0, 1.2, 3.2, 4], [0, -0.14, -0.14, 0]),
@@ -750,6 +750,8 @@ function animate() {
     }
   }
   if (mixer) mixer.update(dt);
+  if (heroState === 'magic') hero.position.y = Math.sin(Math.min(actionT / 4, 1) * Math.PI) * 0.32;
+  else if (!heroMoving) hero.position.y = 0;
   // 農作業・魔法の骨上書き（クリップの上に重ねる）
   if (['magic', 'water', 'harvest', 'till', 'plant'].includes(heroState)) {
     actionT += dt;
@@ -824,8 +826,8 @@ function spawnParticles(origin, count, color, spread, up, life, size = 0.09, gra
 }
 function spawnMagicSparkles() {
   const o = hero.position.clone(); o.y = 2.1;
-  spawnParticles(o, 90, 0xc3a6e8, 1.6, 0.9, 2.6, 0.1, 0.35);
-  spawnParticles(o, 50, 0xf9dc8a, 1.1, 1.2, 2.2, 0.08, 0.3);
+  spawnParticles(o, 130, 0xa678e8, 2.2, 1.1, 2.8, 0.16, 0.35);
+  spawnParticles(o, 80, 0xf2c94c, 1.6, 1.4, 2.4, 0.14, 0.3);
 }
 function spawnWaterDrops(plot) {
   const o = hero.position.clone(); o.y = 1.15;
