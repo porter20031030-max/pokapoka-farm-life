@@ -23,7 +23,12 @@ async function loadPackedGltf(url) {
 
 // --- 景色をつくる（家のGLBが読めなくても続行する） ---
 const loadingEl = document.getElementById('loading');
-const houseGltf = await loadPackedGltf('./assets/house.glb.gz.b64').catch(() => null);
+loadingEl.textContent = '家を読み込んでいます…';
+const houseGltf = await Promise.race([
+  loadPackedGltf('./assets/house.glb.gz.b64'),
+  new Promise((_, reject) => setTimeout(() => reject(new Error('house timeout')), 20000)),
+]).catch(() => null);
+loadingEl.textContent = '牧場を作っています…';
 houseGltf?.scene.updateMatrixWorld(true);
 const world = await createWorld({ container: app, houseGltf }).catch((e) => {
   loadingEl.textContent = 'この端末では3Dを表示できませんでした'; throw e;
@@ -324,7 +329,7 @@ document.querySelectorAll('#actions button').forEach(btn => {
   });
 });
 
-loadHeroModel().then(gltf => {
+loadHeroModel().catch((e) => { statusEl.textContent = '主人公を読み込めなかったよ（仮の姿で遊べるよ）'; throw e; }).then(gltf => {
     const model = gltf.scene;
     // このGLBはY軸が上で、そのまま立っている（回転を足すと寝てしまう）
     model.updateMatrixWorld(true);
@@ -533,6 +538,7 @@ function animate() {
   world.render();
 }
 loadingEl.classList.add('off');
+statusEl.textContent = '地面か畑をタップしてね';
 animate();
 
 // --- 魔法・水・収穫の粒 ---
