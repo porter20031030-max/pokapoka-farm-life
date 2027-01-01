@@ -142,22 +142,30 @@ makeCloud(0, -11, -26, 2.2);
 
 // --- Normal fields: 12 plots (4 x 3) ---
 const fieldGroup = new THREE.Group();
+const plots = []; // {group,x,z,grown,wet,sprouts[],soilMats[],timer}
 const sproutColors = [0x7fbf6a, 0x93cc74, 0x6db35e];
 for (let row = 0; row < 3; row++) {
   for (let col = 0; col < 4; col++) {
     const x = -11.4 + col * 3.1, z = -6.5 + row * 3.1;
     const plot = new THREE.Group();
-    plot.add(box(2.7, 0.32, 2.7, 0x8a6248, 0, 0.16, 0));
-    for (let r = -1; r <= 1; r++) plot.add(box(2.5, 0.14, 0.5, 0x75513a, 0, 0.36, r * 0.85));
+    const soil = box(2.7, 0.32, 2.7, 0x8a6248, 0, 0.16, 0);
+    plot.add(soil);
+    const ridges = [];
+    for (let r = -1; r <= 1; r++) { const rg = box(2.5, 0.14, 0.5, 0x75513a, 0, 0.36, r * 0.85); ridges.push(rg); plot.add(rg); }
+    const sprouts = [];
     if ((row + col) % 2 === 0) {
       for (let i = 0; i < 5; i++) {
         const sx = -0.95 + (i % 3) * 0.95, sz = -0.85 + Math.floor(i / 3) * 1.7;
         const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 7), mat(sproutColors[(row + col + i) % 3], { flatShading: true }));
         sprout.position.set(sx, 0.66, sz); sprout.castShadow = true;
+        sprouts.push(sprout);
         plot.add(sprout);
       }
     }
     plot.position.set(x, 0, z);
+    const rec = { group: plot, x, z, grown: sprouts.length > 0, wet: false, sprouts, soilMats: [soil.material, ...ridges.map(r => r.material)], timer: 0 };
+    plot.traverse(o => { o.userData.plot = rec; });
+    plots.push(rec);
     fieldGroup.add(plot);
   }
 }
@@ -284,12 +292,17 @@ for (let i = 0; i < 36; i++) {
 
 // --- Protagonist: GLB if present, placeholder otherwise ---
 const HERO_SPEED = 1.7; // m/s（Walkの足ぶみに合わせる）
+const RUN_SPEED = 3.3;
 const hero = new THREE.Group();
 hero.position.set(0, 0, 5.5);
 scene.add(hero);
 let mixer = null, heroIsPlaceholder = true;
 const heroActions = {}; // Idle / Walk / Wave / Bow / Magic / Sit
 let oneShotAction = null, sitting = false, currentActionName = null;
+let heroState = 'idle'; // idle|walk|run|water|magic|harvest|wave|bow|sit
+let actionT = 0, actionDur = 0, pendingPlotAction = null, activePlot = null;
+let heroSpeedNow = HERO_SPEED;
+const bones = {};
 const HERO_TARGET_HEIGHT = 1.65;
 let heroScale = 1;
 
@@ -348,11 +361,12 @@ function setSitting(on) {
   if (btn) btn.setAttribute('aria-pressed', String(on));
   if (!heroActions.Sit) return;
   if (on) {
-    heroMoving = false;
+    heroMoving = false; heroState = 'sit'; pendingPlotAction = null;
     oneShotAction = null;
     playOnly('Sit');
     statusEl.textContent = '座っているよ（もう一度「座る」で立つ）';
   } else {
+    heroState = 'idle';
     playOnly('Idle');
     statusEl.textContent = '主人公 witch-doll 読み込み済み';
   }
@@ -361,13 +375,67 @@ function playOneShot(name) {
   if (!heroActions[name]) return;
   if (sitting) { sitting = false; const b = document.querySelector('[data-action="Sit"]'); if (b) b.setAttribute('aria-pressed', 'false'); }
   heroMoving = false;
+  pendingPlotAction = null; activePlot = null;
+  heroState = name.toLowerCase();
+  actionT = 0; actionDur = heroActions[name].getClip().duration;
   oneShotAction = playOnly(name, true);
   statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
+  if (name === 'Magic') spawnMagicSparkles();
+}
+// 水やり・収穫：専用クリップが無いため Idle を土台に骨の上書きで演じる
+function playFarmAction(type, plot) {
+  if (sitting) { sitting = false; const b = document.querySelector('[data-action="Sit"]'); if (b) b.setAttribute('aria-pressed', 'false'); }
+  heroMoving = false;
+  heroState = type; actionT = 0;
+  actionDur = type === 'water' ? 2.4 : 1.8;
+  activePlot = plot || nearestPlot();
+  if (activePlot) hero.rotation.y = Math.atan2(activePlot.x - hero.position.x, activePlot.z - hero.position.z);
+  oneShotAction = null;
+  playOnly('Idle');
+  statusEl.textContent = type === 'water' ? '水やりしているよ' : '収穫しているよ';
+  if (type === 'water') spawnWaterDrops(activePlot);
+}
+function nearestPlot() {
+  let best = null, bd = 1e9;
+  for (const p of plots) { const d = Math.hypot(p.x - hero.position.x, p.z - hero.position.z); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function finishFarmAction() {
+  const p = activePlot;
+  if (p && heroState === 'water') {
+    p.wet = true; p.timer = 6;
+    p.soilMats.forEach(m => m.color.set(0x5f4230));
+    if (!p.grown && p.sprouts.length === 0) growSprouts(p, 0.6);
+    statusEl.textContent = '水やり完了！土がしっとりしたよ';
+  } else if (p && heroState === 'harvest') {
+    if (p.grown) {
+      p.grown = false; p.wet = false; p.timer = 14;
+      p.sprouts.forEach(s => { s.visible = false; });
+      p.soilMats.forEach(m => m.color.set(0x8a6248));
+      spawnHarvestPop(p);
+      statusEl.textContent = '収穫できたよ！🧺';
+    } else statusEl.textContent = 'まだ収穫できる作物がないよ';
+  }
+  heroState = 'idle'; activePlot = null;
+  playOnly('Idle');
+}
+function growSprouts(p, scale) {
+  if (p.sprouts.length === 0) {
+    for (let i = 0; i < 5; i++) {
+      const s = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 7), mat(sproutColors[i % 3], { flatShading: true }));
+      s.position.set(-0.95 + (i % 3) * 0.95, 0.66, -0.85 + Math.floor(i / 3) * 1.7);
+      s.castShadow = true; s.userData.plot = p;
+      p.group.add(s); p.sprouts.push(s);
+    }
+  }
+  p.sprouts.forEach(s => { s.visible = true; s.scale.setScalar(scale); });
 }
 document.querySelectorAll('#actions button').forEach(btn => {
   btn.addEventListener('click', () => {
     const name = btn.dataset.action;
     if (name === 'Sit') setSitting(!sitting);
+    else if (name === 'Water') playFarmAction('water');
+    else if (name === 'Harvest') playFarmAction('harvest');
     else playOneShot(name);
   });
 });
@@ -383,6 +451,7 @@ loadHeroModel().then(gltf => {
     hero.remove(placeholder);
     hero.add(model);
     heroIsPlaceholder = false;
+    model.traverse(o => { if (o.isBone || ['armL','armR','foreL','foreR','torso','head','hips'].includes(o.name)) bones[o.name] = o; });
     mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) heroActions[clip.name] = mixer.clipAction(clip);
     // Walk はその場足ぶみ。原本メモの「1秒に約0.46m（拡大倍率をかける）」に
@@ -391,7 +460,7 @@ loadHeroModel().then(gltf => {
     mixer.addEventListener('finished', e => {
       if (e.action === oneShotAction) {
         oneShotAction = null;
-        if (!sitting) { playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; }
+        if (!sitting) { heroState = 'idle'; playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; }
       }
     });
     playOnly('Idle');
@@ -414,9 +483,22 @@ function setHeroTargetFromScreen(clientX, clientY) {
   const r = Math.hypot(hit.x, hit.z);
   const maxR = ISLAND_R - 1.2;
   if (r > maxR) { hit.x *= maxR / r; hit.z *= maxR / r; }
-  heroTarget.set(hit.x, 0, hit.z);
+  // 畑をタップしたら、そばまで歩いて水やり／収穫する
+  const plotHits = raycaster.intersectObjects(fieldGroup.children, true);
+  const rec = plotHits.length ? plotHits[0].object.userData.plot : null;
   if (sitting) setSitting(false);
   stopOneShot();
+  if (rec) {
+    heroTarget.set(rec.x, 0, rec.z + 2.3);
+    pendingPlotAction = { type: rec.grown ? 'harvest' : 'water', plot: rec };
+    statusEl.textContent = rec.grown ? '収穫しに行くよ' : '水やりしに行くよ';
+  } else {
+    heroTarget.set(hit.x, 0, hit.z);
+    pendingPlotAction = null;
+  }
+  const d = Math.hypot(heroTarget.x - hero.position.x, heroTarget.z - hero.position.z);
+  heroSpeedNow = d > 7 ? RUN_SPEED : HERO_SPEED;
+  heroState = heroSpeedNow > HERO_SPEED ? 'run' : 'walk';
   heroMoving = true;
 }
 
@@ -475,7 +557,7 @@ function animate() {
   const toTarget = heroTarget.clone().sub(hero.position); toTarget.y = 0;
   const distLeft = toTarget.length();
   if (heroMoving && distLeft > 0.08) {
-    const step = Math.min(distLeft, HERO_SPEED * dt);
+    const step = Math.min(distLeft, heroSpeedNow * dt);
     hero.position.addScaledVector(toTarget.normalize(), step);
     const targetRot = Math.atan2(toTarget.x, toTarget.z);
     let diff = targetRot - hero.rotation.y;
@@ -484,12 +566,35 @@ function animate() {
     hero.rotation.y += diff * Math.min(1, dt * 10);
     if (heroIsPlaceholder) hero.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.09;
     if (heroActions.Walk && currentActionName !== 'Walk') playOnly('Walk');
-  } else {
+    if (heroActions.Walk) heroActions.Walk.timeScale = heroSpeedNow / (0.46 * heroScale);
+  } else if (heroMoving) {
     heroMoving = false;
     hero.position.y = 0;
-    if (currentActionName === 'Walk' && !sitting && !oneShotAction) playOnly('Idle');
+    if (pendingPlotAction) {
+      const pa = pendingPlotAction; pendingPlotAction = null;
+      playFarmAction(pa.type, pa.plot);
+    } else {
+      heroState = 'idle';
+      if (currentActionName === 'Walk' && !sitting && !oneShotAction) playOnly('Idle');
+    }
   }
   if (mixer) mixer.update(dt);
+  // 農作業・魔法の骨上書き（クリップの上に重ねる）
+  if (['magic', 'water', 'harvest'].includes(heroState)) {
+    actionT += dt;
+    applyActionOverlay(actionT / actionDur);
+    if (heroState !== 'magic' && actionT >= actionDur) finishFarmAction();
+  }
+  updateParticles(dt);
+  for (const p of plots) {
+    if (p.timer > 0) {
+      p.timer -= dt;
+      if (p.timer <= 0) {
+        if (p.wet && !p.grown) { p.grown = true; growSprouts(p, 1.25); }
+        else if (!p.grown) growSprouts(p, 0.7);
+      }
+    }
+  }
 
   // clouds drift, waterfalls flow
   for (const c of clouds) {
@@ -508,6 +613,92 @@ addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// --- 骨の上書きモーション＆パーティクル ---
+const _q = new THREE.Quaternion(), _axisX = new THREE.Vector3(1, 0, 0);
+function bendBone(name, angle) {
+  const b = bones[name]; if (!b || !angle) return;
+  _q.setFromAxisAngle(_axisX, angle);
+  b.quaternion.multiply(_q);
+}
+const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function applyActionOverlay(t) {
+  t = Math.min(t, 1);
+  if (heroState === 'magic') {
+    // 腕を頭上へ持ち上げて魔力を集め、終盤に自然に戻す
+    const up = t < 0.3 ? easeInOut(t / 0.3) : t > 0.8 ? easeInOut((1 - t) / 0.2) : 1;
+    bendBone('armR', -2.45 * up);
+    bendBone('armL', -2.15 * up);
+    bendBone('foreR', -0.35 * up);
+    bendBone('foreL', -0.35 * up);
+    bendBone('torso', -0.14 * up);
+    bendBone('head', -0.22 * up);
+  } else if (heroState === 'water') {
+    const sway = Math.sin(t * Math.PI * 4) * 0.16;
+    const env = Math.sin(Math.min(t, 1) * Math.PI);
+    bendBone('armR', (-0.95 + sway) * env);
+    bendBone('foreR', -0.3 * env);
+    bendBone('armL', -0.35 * env);
+    bendBone('torso', 0.24 * env);
+    bendBone('head', 0.18 * env);
+  } else if (heroState === 'harvest') {
+    const bend = Math.sin(Math.min(t, 1) * Math.PI);
+    bendBone('torso', 0.58 * bend);
+    bendBone('head', 0.25 * bend);
+    bendBone('armR', -0.75 * bend);
+    bendBone('armL', -0.75 * bend);
+    bendBone('foreR', -0.4 * bend);
+    bendBone('foreL', -0.4 * bend);
+  }
+}
+const particleSystems = [];
+function spawnParticles(origin, count, color, spread, up, life, size = 0.09, gravity = -2.2) {
+  const pos = new Float32Array(count * 3), vel = [];
+  for (let i = 0; i < count; i++) {
+    pos.set([origin.x, origin.y, origin.z], i * 3);
+    vel.push(new THREE.Vector3((Math.random() - 0.5) * spread, up * (0.6 + Math.random() * 0.7), (Math.random() - 0.5) * spread));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size, transparent: true, opacity: 0.95, depthWrite: false }));
+  scene.add(pts);
+  particleSystems.push({ pts, vel, life, age: 0, gravity });
+}
+function spawnMagicSparkles() {
+  const o = hero.position.clone(); o.y = 2.1;
+  spawnParticles(o, 90, 0xc3a6e8, 1.6, 0.9, 2.6, 0.1, 0.35);
+  spawnParticles(o, 50, 0xf9dc8a, 1.1, 1.2, 2.2, 0.08, 0.3);
+}
+function spawnWaterDrops(plot) {
+  const o = hero.position.clone(); o.y = 1.15;
+  const fwd = new THREE.Vector3(Math.sin(hero.rotation.y), 0, Math.cos(hero.rotation.y));
+  o.addScaledVector(fwd, 0.7);
+  spawnParticles(o, 110, 0x7fc4e8, 1.5, 1.5, 1.6, 0.07, -4.5);
+  setTimeout(() => { if (heroState === 'water') spawnParticles(o, 90, 0x9fd4e8, 1.5, 1.4, 1.4, 0.07, -4.5); }, 900);
+}
+function spawnHarvestPop(plot) {
+  const o = new THREE.Vector3(plot.x, 0.9, plot.z);
+  spawnParticles(o, 60, 0xa5da8a, 1.8, 2.0, 1.2, 0.09, -3.5);
+  spawnParticles(o, 30, 0xf9dc8a, 1.2, 2.4, 1.1, 0.08, -3.5);
+}
+function updateParticles(dt) {
+  for (let i = particleSystems.length - 1; i >= 0; i--) {
+    const s = particleSystems[i];
+    s.age += dt;
+    const pos = s.pts.geometry.attributes.position;
+    for (let k = 0; k < s.vel.length; k++) {
+      s.vel[k].y += s.gravity * dt;
+      pos.setXYZ(k, pos.getX(k) + s.vel[k].x * dt, Math.max(0.05, pos.getY(k) + s.vel[k].y * dt), pos.getZ(k) + s.vel[k].z * dt);
+    }
+    pos.needsUpdate = true;
+    s.pts.material.opacity = Math.max(0, 0.95 * (1 - s.age / s.life));
+    if (s.age >= s.life) {
+      scene.remove(s.pts);
+      s.pts.geometry.dispose(); s.pts.material.dispose();
+      particleSystems.splice(i, 1);
+    }
+  }
+}
 
 // --- 公式立ち絵（会話・プロフィール・イベント用イラスト） ---
 // 3Dモデルとは別に、承認済みイラストをそのまま表示する。
