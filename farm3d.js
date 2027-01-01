@@ -177,7 +177,7 @@ function pathSeg(x1, z1, x2, z2, w = 1.6) {
   const tex = pathTexture.clone(); tex.needsUpdate = true; tex.repeat.set(len / 1.6, 1);
   const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, w),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-  m.position.set((x1 + x2) / 2, .035, (z1 + z2) / 2);
+  m.position.set((x1 + x2) / 2, .42, (z1 + z2) / 2);
   m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
   m.receiveShadow = true; island.add(m);
 }
@@ -422,9 +422,12 @@ for (let i = 0; i < 24; i++) {
   tuft.castShadow = true;
   paddy.add(tuft);
 }
-paddy.position.set(14.2, 0, -5); paddy.rotation.y = Math.PI / 2;
+paddy.position.set(13, 0, -5); paddy.rotation.y = Math.PI / 2;
 scene.add(paddy);
-scene.add(label('水田', 14.2, 2.0, -9.6, 0.85));
+scene.add(label('水田', 13, 2.0, -9.6, 0.85));
+// 水田の柵（西に門）
+fenceRun(10.2, -9, 15.8, -9); fenceRun(10.2, -1, 15.8, -1);
+fenceRun(15.8, -9, 15.8, -1); fenceRun(10.2, -9, 10.2, -6); fenceRun(10.2, -4, 10.2, -1);
 
 // --- 自宅（写真参考：赤い瓦屋根・木組み・石壁・ランタン） ---
 function canvasTex(w, h, draw, rx = 1, ry = 1) {
