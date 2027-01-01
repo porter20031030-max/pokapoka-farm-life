@@ -161,14 +161,19 @@ for (let i = 0; i < 70; i++) {
 const pathTexC = document.createElement('canvas'); pathTexC.width = pathTexC.height = 256;
 {
   const g = pathTexC.getContext('2d');
-  g.fillStyle = '#e3d2ac'; g.fillRect(0, 0, 256, 256);
-  const cols = ['#eadbb8', '#dcc79e', '#f0e2c2', '#d4bd92'];
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-    g.fillStyle = cols[(x + y) % 4];
-    g.beginPath(); g.roundRect(x * 64 + 4, y * 64 + 4, 56, 56, 14); g.fill();
-    g.strokeStyle = 'rgba(165,140,100,.6)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#b98d5f'; g.fillRect(0, 0, 256, 256);
+  const cols = ['#a67c52', '#c69c6c', '#96714a', '#d0aa7a', '#8a6844'];
+  for (let i = 0; i < 5200; i++) {
+    g.fillStyle = cols[i % cols.length];
+    g.globalAlpha = .3 + Math.random() * .55;
+    const s = 1.5 + Math.random() * 4;
+    g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, s, s * .6, Math.random() * 3, 0, 7); g.fill();
   }
-  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150,125,90,${Math.random() * .18})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  g.globalAlpha = 1;
+  for (let i = 0; i < 260; i++) { // 小石
+    g.fillStyle = ['#cbb59d', '#b59a7d', '#e0cdb2'][i % 3];
+    g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 1.5 + Math.random() * 2, 0, 0, 7); g.fill();
+  }
 }
 const pathTexture = new THREE.CanvasTexture(pathTexC);
 pathTexture.wrapS = pathTexture.wrapT = THREE.RepeatWrapping;
