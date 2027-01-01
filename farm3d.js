@@ -311,15 +311,18 @@ const placeholder = makePlaceholder();
 hero.add(placeholder);
 
 // witch-doll 軽量版。GitHub連携がテキスト書き込み専用のため、
-// モデルは base64 テキスト（assets/witch-doll-light.glb.b64）として置き、
+// モデルは gzip+base64 テキスト（assets/witch-doll-light.glb.gz.b64）として置き、
 // ブラウザ側で元のGLBバイナリへ復元して読み込む。見た目は原本のまま。
 async function loadHeroModel() {
-  const res = await fetch('./assets/witch-doll-light.glb.b64');
+  const res = await fetch('./assets/witch-doll-light.glb.gz.b64');
   if (!res.ok) throw new Error('model fetch failed: ' + res.status);
   const b64 = (await res.text()).replace(/\s+/g, '');
   const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const gz = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+  // gzip展開して元のGLBバイナリへ復元する（容量削減のため）
+  const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   return new GLTFLoader().parseAsync(bytes.buffer, '');
 }
 
