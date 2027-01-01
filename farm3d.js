@@ -1120,7 +1120,7 @@ refreshPlotVisuals();
 
 // --- 持ち物欄（絵本調アイコン） ---
 const ICONS = {
-  seed: '<ellipse cx="22" cy="30" rx="9" ry="12" fill="#c9a189" stroke="#8a6844" stroke-width="2.5" transform="rotate(-18 22 30)"/><path d="M22 18 Q24 10 32 8 Q31 17 23 19" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
+  seed: '<path d="M14 12 L34 12 L37 42 Q24 46 11 42Z" fill="#e8d3ae" stroke="#b89a6a" stroke-width="2.5"/><path d="M14 12 Q24 6 34 12 L33 18 Q24 14 15 18Z" fill="#c9a86a" stroke="#a8895a" stroke-width="2"/><rect x="17" y="23" width="14" height="12" rx="3" fill="#fffaf0" stroke="#cbb59d" stroke-width="2"/><path d="M24 33 Q24 27 29 26 Q29 32 24 33 M24 33 Q24 28 20 27 Q20 32 24 33" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="1.6"/>',
   sweet_potato: '<path d="M10 30 Q14 16 30 15 Q40 16 38 27 Q35 39 21 38 Q11 37 10 30Z" fill="#b06a9a" stroke="#8a4a74" stroke-width="2.5"/><path d="M24 15 Q26 8 34 7 Q33 15 25 16" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
   eggplant: '<path d="M28 14 Q40 20 37 32 Q34 42 24 41 Q15 39 16 29 Q17 18 28 14Z" fill="#6b4a9a" stroke="#4a3070" stroke-width="2.5"/><path d="M22 16 Q24 8 32 7 L30 15 Q26 18 22 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/>',
   tomato: '<circle cx="24" cy="29" r="14" fill="#e86a4a" stroke="#c44a30" stroke-width="2.5"/><path d="M24 16 L20 9 L24 12 L28 8 L28 15 Q33 12 35 16 Q29 19 24 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/><ellipse cx="18" cy="24" rx="4" ry="6" fill="#f6a58a" opacity=".7"/>',
