@@ -15,6 +15,12 @@ canvas{display:block;touch-action:none}
 #actions button{font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
 #actions button:active{background:#f6e3c2}
 #actions button[aria-pressed="true"]{background:#e9d5ff;border-color:#c3a6e8}
+#portraitBtn{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:5;font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
+#portrait{position:fixed;inset:0;z-index:6;display:none;align-items:flex-end;justify-content:center;background:rgba(60,50,80,.35)}
+#portrait.open{display:flex}
+#portrait figure{margin:0 0 calc(84px + env(safe-area-inset-bottom));background:rgba(255,250,240,.95);border:1px solid #eadcc5;border-radius:18px;padding:12px 18px 8px;text-align:center;color:#514638}
+#portrait img{height:min(62vh,560px);display:block}
+#portrait figcaption{font-size:14px;padding:6px 0 4px}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -28,7 +34,9 @@ canvas{display:block;touch-action:none}
 <button type="button" data-action="Magic">✨ 魔法</button>
 <button type="button" data-action="Sit" aria-pressed="false">🪑 座る</button>
 </div>
+<button type="button" id="portraitBtn">🧙 主人公</button>
+<div id="portrait" role="dialog" aria-label="主人公の立ち絵"><figure><img id="portraitImg" alt="主人公 witch-doll の立ち絵"><figcaption>主人公 witch-doll（タップで閉じる）</figcaption></figure></div>
 <div id="hud"><b>🌷 ぽかぽか牧場 3D試作</b><br>タップした場所へ主人公が歩くよ<br>ドラッグでカメラ回転／ピンチで拡大縮小<div id="status">読み込み中…</div></div>
-<script type="module" src="./farm3d.js?v=3"></script>
+<script type="module" src="./farm3d.js?v=4"></script>
 </body>
 </html>

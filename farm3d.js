@@ -505,3 +505,27 @@ addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// --- 公式立ち絵（会話・プロフィール・イベント用イラスト） ---
+// 3Dモデルとは別に、承認済みイラストをそのまま表示する。
+const portraitEl = document.getElementById('portrait');
+const portraitImg = document.getElementById('portraitImg');
+let portraitLoaded = false;
+document.getElementById('portraitBtn').addEventListener('click', async () => {
+  portraitEl.classList.add('open');
+  if (portraitLoaded) return;
+  try {
+    const res = await fetch('./assets/witch-doll-portrait.webp.b64');
+    if (!res.ok) throw new Error('portrait fetch failed: ' + res.status);
+    const b64 = (await res.text()).replace(/\s+/g, '');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    portraitImg.src = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+    portraitLoaded = true;
+  } catch {
+    portraitEl.classList.remove('open');
+    statusEl.textContent = '立ち絵を読み込めなかったよ';
+  }
+});
+portraitEl.addEventListener('click', () => portraitEl.classList.remove('open'));
