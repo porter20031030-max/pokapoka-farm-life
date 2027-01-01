@@ -303,6 +303,8 @@ let heroState = 'idle'; // idle|walk|run|water|magic|harvest|wave|bow|sit
 let actionT = 0, actionDur = 0, pendingPlotAction = null, activePlot = null;
 let heroSpeedNow = HERO_SPEED;
 const bones = {};
+const particleSystems = [];
+const _q = new THREE.Quaternion(), _axisX = new THREE.Vector3(1, 0, 0);
 const HERO_TARGET_HEIGHT = 1.65;
 let heroScale = 1;
 
@@ -615,7 +617,6 @@ addEventListener('resize', () => {
 });
 
 // --- 骨の上書きモーション＆パーティクル ---
-const _q = new THREE.Quaternion(), _axisX = new THREE.Vector3(1, 0, 0);
 function bendBone(name, angle) {
   const b = bones[name]; if (!b || !angle) return;
   _q.setFromAxisAngle(_axisX, angle);
@@ -651,7 +652,6 @@ function applyActionOverlay(t) {
     bendBone('foreL', -0.4 * bend);
   }
 }
-const particleSystems = [];
 function spawnParticles(origin, count, color, spread, up, life, size = 0.09, gravity = -2.2) {
   const pos = new Float32Array(count * 3), vel = [];
   for (let i = 0; i < count; i++) {
