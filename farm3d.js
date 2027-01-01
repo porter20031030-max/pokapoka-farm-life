@@ -356,7 +356,19 @@ function reservedSpace(x, z, w, d, text) {
   scene.add(grp);
   scene.add(label(text, x, 2.0, z + d / 2, 0.9));
 }
-reservedSpace(16, -13.8, 8.4, 5, '温室 予定地');
+// 魔法作物専用温室（ガラス張り・4区画）
+const greenhouse = new THREE.Group();
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xbfe3ea, transparent: true, opacity: 0.35, roughness: 0.15 });
+greenhouse.add(box(8.4, 0.18, 5, 0xd9c7a7, 0, 0.09, 0));
+[[-4.1, -2.4], [4.1, -2.4], [-4.1, 2.4], [4.1, 2.4], [0, -2.4], [0, 2.4]].forEach(([x, z]) => greenhouse.add(box(0.16, 2.4, 0.16, 0x8a6844, x, 1.2, z)));
+const ghWallF = new THREE.Mesh(new THREE.BoxGeometry(8.4, 2.2, 0.06), glassMat); ghWallF.position.set(0, 1.25, 2.45); greenhouse.add(ghWallF);
+const ghWallB = ghWallF.clone(); ghWallB.position.z = -2.45; greenhouse.add(ghWallB);
+const ghRoofL = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.06, 3), glassMat); ghRoofL.position.set(0, 3.05, -1.25); ghRoofL.rotation.x = 0.45; greenhouse.add(ghRoofL);
+const ghRoofR = ghRoofL.clone(); ghRoofR.position.z = 1.25; ghRoofR.rotation.x = -0.45; greenhouse.add(ghRoofR);
+for (let i = 0; i < 4; i++) greenhouse.add(box(1.6, 0.22, 3.6, 0x6b4f35, -3 + i * 2, 0.28, 0));
+greenhouse.position.set(16, 0, -13.8);
+scene.add(greenhouse);
+scene.add(label('魔法作物温室', 16, 4.6, -13.8, 0.85));
 reservedSpace(20.6, -5, 6.2, 9.6, '鶏小屋 予定地');
 reservedSpace(-16, -3.2, 9.4, 9.6, '動物小屋 予定地');
 

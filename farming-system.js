@@ -153,6 +153,11 @@ export class FarmingSystem {
         harvestCount: 0,
         fertilizer: null
       })),
+      magicGreenhouse: Array.from({ length: options.magicGreenhousePlotCount ?? 4 }, (_, i) => ({
+        id: `magic_plot_${i + 1}`, type: "magic_greenhouse", soil: "untilled",
+        cropId: null, growth: 0, wateredOnDay: null, plantedOnDay: null,
+        harvestCount: 0, fertilizer: null, magicBlessing: null
+      })),
       paddy: {
         id: "paddy_1",
         type: "paddy",
@@ -181,6 +186,8 @@ export class FarmingSystem {
       plot.magicBlessing ??= null;
     }
     this.state.paddy ||= { id: "paddy_1", type: "paddy", soil: "untilled", cropId: null, growth: 0, wateredOnDay: null, plantedOnDay: null, harvestCount: 0, fertilizer: null, magicBlessing: null };
+    this.state.magicGreenhouse ||= [];
+    this.state.magicGreenhouse.forEach(plot => { plot.harvestCount ??= 0; plot.magicBlessing ??= null; });
     for (const [cropId, amount] of Object.entries(this.state.inventory.produce)) {
       if (!this.state.inventory.produceByQuality[cropId]) {
         this.state.inventory.produceByQuality[cropId] = { normal: amount };
@@ -204,7 +211,8 @@ export class FarmingSystem {
 
   getPlot(plotId) {
     const plot = this.state.plots.find(p => p.id === plotId) ||
-      (this.state.paddy.id === plotId ? this.state.paddy : null);
+      (this.state.paddy.id === plotId ? this.state.paddy : null) ||
+      (this.state.magicGreenhouse || []).find(p => p.id === plotId);
     if (!plot) throw new FarmingError("PLOT_NOT_FOUND", `区画 ${plotId} が見つかりません。`);
     return plot;
   }
@@ -212,6 +220,14 @@ export class FarmingSystem {
   getCrop(cropId) {
     const crop = this.crops[cropId];
     if (!crop) throw new FarmingError("CROP_NOT_FOUND", "作物データが見つかりません。");
+    return crop;
+  }
+
+  getMagicCrop(cropId) {
+    const crop = this.magicCrops[cropId];
+    if (!crop || !this.getMagicCropCatalog().some(item => item.id === cropId && item.configured)) {
+      throw new FarmingError("MAGIC_CROP_NOT_CONFIGURED", "魔法作物の設定が不足しています。");
+    }
     return crop;
   }
 
@@ -428,6 +444,16 @@ export class FarmingSystem {
       }
       plot.wateredOnDay = null;
     }
+    // 温室は季節変更の影響を受けず、通常畑とは別に成長する。
+    for (const plot of this.state.magicGreenhouse || []) {
+      if (!plot.cropId) continue;
+      if (plot.wateredOnDay === this.state.day) {
+        const crop = this.getMagicCrop(plot.cropId);
+        plot.growth = Math.min(crop.growthDays, plot.growth + 1 + (plot.fertilizer?.growthBonus || 0) + (plot.magicBlessing?.growthBonus || 0));
+        grown.push({ plotId: plot.id, cropId: plot.cropId, growth: plot.growth, growthDays: crop.growthDays, greenhouse: true });
+      }
+      plot.wateredOnDay = null;
+    }
     this.state.day += 1;
     this.state.season = nextSeason;
     if (this.rules.restoreStaminaAtDayStart) this.state.stamina = this.rules.initialStamina;
@@ -543,6 +569,73 @@ export class FarmingSystem {
    * magicCrops は createFarmingSystem({ magicCrops: { ... } }) で注入する。
    * 通常畑の季節カタログには混ぜず、正式な作物バランスは別途設定可能。
    */
+  getMagicGreenhousePlots() { return clone(this.state.magicGreenhouse || []); }
+
+  tillMagicGreenhouse(plotId) {
+    const plot = this.getPlot(plotId);
+    if (plot.type !== "magic_greenhouse") throw new FarmingError("WRONG_PLOT_TYPE", "温室区画ではありません。");
+    if (plot.cropId) throw new FarmingError("PLOT_OCCUPIED", "作物が育っている区画は耕せません。");
+    if (plot.soil === "tilled") throw new FarmingError("ALREADY_TILLED", "この区画はすでに耕されています。");
+    plot.soil = "tilled";
+    this.addLog("greenhouse_till", { plotId });
+    return this.getState();
+  }
+
+  addMagicSeeds(cropId, amount = 1) {
+    this.getMagicCrop(cropId);
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "個数が正しくありません。");
+    this.state.inventory.seeds[cropId] = (this.state.inventory.seeds[cropId] || 0) + amount;
+    return this.getState();
+  }
+
+  buyMagicSeeds(cropId, amount = 1) {
+    const crop = this.getMagicCrop(cropId);
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "個数が正しくありません。");
+    const total = crop.seedPrice * amount;
+    if (this.state.inventory.money < total) throw new FarmingError("NOT_ENOUGH_MONEY", "お金が足りません。");
+    this.state.inventory.money -= total;
+    this.addMagicSeeds(cropId, amount);
+    this.addLog("magic_seed_purchase", { cropId, amount, total });
+    return this.getState();
+  }
+
+  plantMagicCrop(plotId, cropId) {
+    const plot = this.getPlot(plotId);
+    const crop = this.getMagicCrop(cropId);
+    if (plot.type !== "magic_greenhouse") throw new FarmingError("WRONG_PLOT_TYPE", "魔法作物は専用温室に植えてください。");
+    if (plot.soil !== "tilled" || plot.cropId) throw new FarmingError("NOT_READY_TO_PLANT", "先に空いている温室区画を耕してください。");
+    if ((this.state.inventory.seeds[cropId] || 0) < 1) throw new FarmingError("NO_SEEDS", "魔法作物の種を持っていません。");
+    this.state.inventory.seeds[cropId]--;
+    Object.assign(plot, { cropId, growth: 0, plantedOnDay: this.state.day, wateredOnDay: null, harvestCount: 0, fertilizer: null, magicBlessing: null });
+    this.addLog("magic_crop_plant", { plotId, cropId });
+    return this.getState();
+  }
+
+  waterMagicGreenhouse(plotId) {
+    const plot = this.getPlot(plotId);
+    if (plot.type !== "magic_greenhouse") throw new FarmingError("WRONG_PLOT_TYPE", "温室区画ではありません。");
+    if (!plot.cropId) throw new FarmingError("NO_CROP", "水やりする作物がありません。");
+    if (plot.wateredOnDay === this.state.day) throw new FarmingError("ALREADY_WATERED", "この区画には今日は水やり済みです。");
+    plot.wateredOnDay = this.state.day;
+    this.addLog("magic_greenhouse_water", { plotId, cropId: plot.cropId });
+    return this.getState();
+  }
+
+  harvestMagicCrop(plotId) {
+    const plot = this.getPlot(plotId);
+    if (plot.type !== "magic_greenhouse" || !plot.cropId) throw new FarmingError("NO_MAGIC_CROP", "収穫できる魔法作物がありません。");
+    const crop = this.getMagicCrop(plot.cropId);
+    if (plot.growth < crop.growthDays) throw new FarmingError("NOT_MATURE", "魔法作物はまだ育ちきっていません。");
+    const amount = Math.max(1, Math.floor(crop.yield ?? 1));
+    const item = { cropId: crop.id, name: crop.name, amount, quality: "normal", qualityScore: 0, unitPrice: crop.sellPrice, harvestedOnDay: this.state.day, magicCrop: true };
+    this.state.inventory.produce[crop.id] = (this.state.inventory.produce[crop.id] || 0) + amount;
+    this.state.inventory.produceByQuality[crop.id] ||= {};
+    this.state.inventory.produceByQuality[crop.id].normal = (this.state.inventory.produceByQuality[crop.id].normal || 0) + amount;
+    Object.assign(plot, { soil: "tilled", cropId: null, growth: 0, wateredOnDay: null, plantedOnDay: null, harvestCount: 0, fertilizer: null, magicBlessing: null });
+    this.addLog("magic_crop_harvest", { plotId, item });
+    return { item, state: this.getState(), regrowing: false, harvestCount: 1 };
+  }
+
   getMagicCropCatalog() {
     return Object.values(this.magicCrops)
       .filter(crop => crop && typeof crop.id === "string" && typeof crop.name === "string")
@@ -570,7 +663,7 @@ export class FarmingSystem {
   getPlotSummary(plotId) {
     const plot = this.getPlot(plotId);
     if (!plot.cropId) return { ...clone(plot), status: plot.soil === "tilled" ? "tilled" : "untilled" };
-    const crop = this.getCrop(plot.cropId);
+    const crop = plot.type === "magic_greenhouse" ? this.getMagicCrop(plot.cropId) : this.getCrop(plot.cropId);
     const progress = Math.min(1, plot.growth / crop.growthDays);
     return {
       ...clone(plot),
@@ -600,7 +693,7 @@ export class FarmingSystem {
       };
     }
 
-    const crop = this.getCrop(plot.cropId);
+    const crop = plot.type === "magic_greenhouse" ? this.getMagicCrop(plot.cropId) : this.getCrop(plot.cropId);
     const progress = Math.min(1, plot.growth / crop.growthDays);
     const stage = progress >= 1 ? "mature"
       : progress < 0.25 ? "seedling"
@@ -628,6 +721,10 @@ export class FarmingSystem {
 
   getAllPlotVisualStates() {
     return [...this.state.plots, this.state.paddy].map(plot => this.getPlotVisualState(plot.id));
+  }
+
+  getAllMagicGreenhouseVisualStates() {
+    return (this.state.magicGreenhouse || []).map(plot => this.getPlotVisualState(plot.id));
   }
 
   /**
