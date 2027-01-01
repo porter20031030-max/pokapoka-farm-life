@@ -106,7 +106,7 @@ islandLayer(36, 26, 5.2, 3.4, 0xbd9773, -10.4);     // 崖 下段
 islandLayer(24, 17, 4.4, 3.6, 0xa37c5c, -14);         // 島の底
 // 石畳の道（十字＋横道）
 const pathMat = { roughness: 1 };
-island.add(box(1.7, 0.06, 34, 0xe8d9b8, 0, 0.03, 0, pathMat));
+island.add(box(1.7, 0.06, 27.5, 0xe8d9b8, 0, 0.03, 3.9, pathMat));
 island.add(box(1.5, 0.06, 24, 0xe8d9b8, -9.5, 0.03, -2, pathMat));
 island.add(box(1.5, 0.06, 24, 0xe8d9b8, 9.5, 0.03, -2, pathMat));
 island.add(box(44, 0.06, 1.6, 0xe8d9b8, 0, 0.03, 3.2, pathMat));
@@ -299,9 +299,9 @@ const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.35, 0.7, 4), mat(0x9ab7
 wellRoof.rotation.y = Math.PI / 4; wellRoof.position.y = 2.35; wellRoof.castShadow = true;
 well.add(wellRoof);
 well.add(box(0.42, 0.42, 0.42, 0xb08968, 0, 1.15, 0));
-well.position.set(0, 0, 7);
+well.position.set(3.1, 0, 7.4);
 scene.add(well);
-scene.add(label('井戸', 0, 3.3, 7, 0.8));
+scene.add(label('井戸', 3.1, 3.3, 7.4, 0.8));
 
 // --- Shipping box / seed order box / craft space ---
 function facilityBox(x, z, bodyColor, lidColor, text) {
@@ -314,7 +314,7 @@ function facilityBox(x, z, bodyColor, lidColor, text) {
   scene.add(label(text, x, 2.15, z, 0.85));
   return grp;
 }
-facilityBox(4.6, 6, 0xd9a066, 0xb97e46, '出荷箱');
+facilityBox(6.4, 7.4, 0xd9a066, 0xb97e46, '出荷箱');
 facilityBox(-4.8, 8, 0xa8c686, 0x7fa35e, '種の注文箱');
 
 const craft = new THREE.Group();
