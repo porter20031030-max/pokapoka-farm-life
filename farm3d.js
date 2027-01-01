@@ -22,10 +22,10 @@ const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 30
 
 // --- Camera orbit state (custom, touch friendly) ---
 const camTarget = new THREE.Vector3(0, 1.2, 0);
-let azimuth = 0.65, polar = 0.92, distance = 38;
+let azimuth = 0.65, polar = 0.92, distance = 46;
 function applyCamera() {
   polar = THREE.MathUtils.clamp(polar, 0.35, 1.35);
-  distance = THREE.MathUtils.clamp(distance, 16, 60);
+  distance = THREE.MathUtils.clamp(distance, 16, 78);
   camera.position.set(
     camTarget.x + distance * Math.sin(polar) * Math.sin(azimuth),
     camTarget.y + distance * Math.cos(polar),
@@ -99,18 +99,21 @@ function islandLayer(w, d, r, depth, color, y) {
   island.add(m);
   return m;
 }
-islandLayer(37, 28, 6, 1.2, 0x9fd08a, -1.2);          // 草地
-islandLayer(36.2, 27.2, 5.6, 2.6, 0xb08a68, -3.8);    // 崖 上段
-islandLayer(33, 24.4, 5, 3.2, 0xa37c5c, -7);          // 崖 中段
-islandLayer(27, 19.6, 4.4, 3.4, 0xbd9773, -10.4);     // 崖 下段
-islandLayer(18, 13, 3.6, 3.6, 0xa37c5c, -14);         // 島の底
+islandLayer(49, 37, 7, 1.2, 0x9fd08a, -1.2);          // 草地
+islandLayer(48, 36, 6.6, 2.6, 0xb08a68, -3.8);    // 崖 上段
+islandLayer(44, 32.4, 6, 3.2, 0xa37c5c, -7);          // 崖 中段
+islandLayer(36, 26, 5.2, 3.4, 0xbd9773, -10.4);     // 崖 下段
+islandLayer(24, 17, 4.4, 3.6, 0xa37c5c, -14);         // 島の底
 // 石畳の道（十字＋横道）
 const pathMat = { roughness: 1 };
-island.add(box(2.4, 0.06, 26, 0xe8d9b8, 0, 0.03, 0, pathMat));
-island.add(box(33, 0.06, 2.2, 0xe8d9b8, 0, 0.03, 2.9, pathMat));
-island.add(box(33, 0.06, 2.0, 0xe8d9b8, 0, 0.03, -7.6, pathMat));
+island.add(box(1.7, 0.06, 34, 0xe8d9b8, 0, 0.03, 0, pathMat));
+island.add(box(1.5, 0.06, 24, 0xe8d9b8, -9.5, 0.03, -2, pathMat));
+island.add(box(1.5, 0.06, 24, 0xe8d9b8, 9.5, 0.03, -2, pathMat));
+island.add(box(44, 0.06, 1.6, 0xe8d9b8, 0, 0.03, 3.2, pathMat));
+island.add(box(44, 0.06, 1.5, 0xe8d9b8, 0, 0.03, -9.8, pathMat));
+island.add(box(30, 0.06, 1.5, 0xe8d9b8, 0, 0.03, 11.5, pathMat));
 // 手前の階段
-for (let i = 0; i < 5; i++) island.add(box(3.2, 0.32, 0.9, 0xc9a189, 0, -0.2 - i * 0.34, 13.6 + i * 0.85));
+for (let i = 0; i < 5; i++) island.add(box(3.2, 0.32, 0.9, 0xc9a189, 0, -0.2 - i * 0.34, 18.1 + i * 0.85));
 // 柵
 function fenceRun(x1, z1, x2, z2) {
   const len = Math.hypot(x2 - x1, z2 - z1), n = Math.max(2, Math.round(len / 1.15));
@@ -125,11 +128,11 @@ function fenceRun(x1, z1, x2, z2) {
   rail2.rotation.y = rail.rotation.y;
   island.add(rail2);
 }
-fenceRun(-7.2, -7.3, 7.2, -7.3); fenceRun(-7.2, 1.9, -1.6, 1.9); fenceRun(1.6, 1.9, 7.2, 1.9);
-fenceRun(-7.2, -7.3, -7.2, 1.9); fenceRun(7.2, -7.3, 7.2, 1.9);
-fenceRun(-16.5, -6.8, -8.2, -6.8); fenceRun(-16.5, 1.9, -8.2, 1.9); fenceRun(-16.5, -6.8, -16.5, 1.9);
-fenceRun(8.2, -6.8, 16.5, -6.8); fenceRun(8.2, 1.9, 16.5, 1.9); fenceRun(16.5, -6.8, 16.5, 1.9);
-fenceRun(-16.5, 9.5, -2.2, 9.5); fenceRun(2.2, 9.5, 16.5, 9.5);
+fenceRun(-7.2, -8.6, 7.2, -8.6); fenceRun(-7.2, 2.2, -1.6, 2.2); fenceRun(1.6, 2.2, 7.2, 2.2);
+fenceRun(-7.2, -8.6, -7.2, 2.2); fenceRun(7.2, -8.6, 7.2, 2.2);
+fenceRun(-21, -8.6, -11, -8.6); fenceRun(-21, 2.2, -11, 2.2); fenceRun(-21, -8.6, -21, 2.2); fenceRun(-11, -8.6, -11, -1); fenceRun(-11, 0.5, -11, 2.2);
+fenceRun(11, -8.6, 21, -8.6); fenceRun(21, -8.6, 21, 2.2);
+fenceRun(-21, 13.5, -2.2, 13.5); fenceRun(2.2, 13.5, 21, 13.5);
 // ランプ
 function lamp(x, z) {
   const g = new THREE.Group();
@@ -141,12 +144,12 @@ function lamp(x, z) {
   g.position.set(x, 0, z);
   island.add(g);
 }
-lamp(-1.8, 8.6); lamp(1.8, 8.6); lamp(-1.8, 1.4); lamp(1.8, -6.2); lamp(-8.6, 2.9); lamp(8.6, 2.9); lamp(-1.8, -8.8);
+lamp(-1.6, 12.5); lamp(1.6, 12.5); lamp(-1.6, 4.2); lamp(1.6, -8.6); lamp(-9.5, 4.2); lamp(9.5, 4.2); lamp(-1.6, -11); lamp(-10.5, -8.6); lamp(10.5, -8.6);
 // ポスト
 const post = new THREE.Group();
 post.add(box(0.14, 0.9, 0.14, 0x8a6248, 0, 0.45, 0));
 post.add(box(0.62, 0.5, 0.45, 0xd96a5a, 0, 1.1, 0));
-post.position.set(-3.6, 0, 4.6);
+post.position.set(-3.8, 0, 5.2);
 island.add(post);
 
 // --- Waterfall ---
@@ -167,7 +170,7 @@ function makeWaterfall(x, z, rotY) {
   scene.add(fall);
   return fall;
 }
-const waterfalls = [makeWaterfall(-6, 13.4, 0), makeWaterfall(13.5, 11.8, 0.5)];
+const waterfalls = [makeWaterfall(-8, 17.9, 0), makeWaterfall(18, 15.5, 0.5)];
 
 // --- Clouds ---
 const clouds = [];
@@ -193,7 +196,7 @@ const plots = []; // {group,x,z,grown,wet,sprouts[],soilMats[],timer}
 const sproutColors = [0x7fbf6a, 0x93cc74, 0x6db35e];
 for (let row = 0; row < 3; row++) {
   for (let col = 0; col < 4; col++) {
-    const x = -4.65 + col * 3.1, z = -5.6 + row * 3.1;
+    const x = -4.65 + col * 3.1, z = -6.9 + row * 3.1;
     const plot = new THREE.Group();
     const soil = box(2.7, 0.32, 2.7, 0x8a6248, 0, 0.16, 0);
     plot.add(soil);
@@ -217,7 +220,7 @@ for (let row = 0; row < 3; row++) {
   }
 }
 scene.add(fieldGroup);
-scene.add(label('畑 12区画', 0, 2.1, -8.3, 0.9));
+scene.add(label('畑 12区画', 0, 2.1, -9.9, 0.9));
 // --- 農業システム（ChatGPT製モジュール）接続 ---
 const FARM_SAVE_KEY = 'pokapoka-farm3d-v1';
 let farm;
@@ -275,9 +278,9 @@ for (let i = 0; i < 24; i++) {
   tuft.castShadow = true;
   paddy.add(tuft);
 }
-paddy.position.set(12.3, 0, -2.5); paddy.scale.setScalar(0.82);
+paddy.position.set(16, 0, -4.5);
 scene.add(paddy);
-scene.add(label('水田', 12.3, 2.0, -5.6, 0.85));
+scene.add(label('水田', 16, 2.0, -8, 0.85));
 
 // --- Small starter house ---
 const house = new THREE.Group();
@@ -290,9 +293,9 @@ house.add(box(0.95, 1.7, 0.12, 0xa9744f, 0, 0.85, 1.96));
 house.add(box(0.85, 0.85, 0.1, 0xbfe3ea, -1.45, 1.65, 1.96));
 house.add(box(0.85, 0.85, 0.1, 0xbfe3ea, 1.45, 1.65, 1.96));
 house.add(box(0.55, 1.1, 0.55, 0xc9a189, 1.5, 4.15, -0.6));
-house.position.set(0, 0, -10.6);
+house.position.set(0, 0, -14);
 scene.add(house);
-scene.add(label('自宅', 0, 5.6, -10.6, 0.85));
+scene.add(label('自宅', 0, 5.6, -14, 0.85));
 
 // --- Well ---
 const well = new THREE.Group();
@@ -304,9 +307,9 @@ const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.35, 0.7, 4), mat(0x9ab7
 wellRoof.rotation.y = Math.PI / 4; wellRoof.position.y = 2.35; wellRoof.castShadow = true;
 well.add(wellRoof);
 well.add(box(0.42, 0.42, 0.42, 0xb08968, 0, 1.15, 0));
-well.position.set(0, 0, 5.6);
+well.position.set(0, 0, 7);
 scene.add(well);
-scene.add(label('井戸', 0, 3.3, 5.6, 0.8));
+scene.add(label('井戸', 0, 3.3, 7, 0.8));
 
 // --- Shipping box / seed order box / craft space ---
 function facilityBox(x, z, bodyColor, lidColor, text) {
@@ -319,18 +322,18 @@ function facilityBox(x, z, bodyColor, lidColor, text) {
   scene.add(label(text, x, 2.15, z, 0.85));
   return grp;
 }
-facilityBox(4.2, 4.8, 0xd9a066, 0xb97e46, '出荷箱');
-facilityBox(-4.4, 6.4, 0xa8c686, 0x7fa35e, '種の注文箱');
+facilityBox(4.6, 6, 0xd9a066, 0xb97e46, '出荷箱');
+facilityBox(-4.8, 8, 0xa8c686, 0x7fa35e, '種の注文箱');
 
 const craft = new THREE.Group();
 craft.add(box(2.4, 0.18, 1.2, 0xc9a189, 0, 0.85, 0));
 [[-1.05, -0.45], [1.05, -0.45], [-1.05, 0.45], [1.05, 0.45]].forEach(([x, z]) => craft.add(box(0.14, 0.85, 0.14, 0xa9744f, x, 0.43, z)));
 craft.add(box(0.7, 0.35, 0.5, 0xe5989b, -0.6, 1.12, 0));
 craft.add(cyl(0.16, 0.2, 0.55, 0x9fd4e8, 0.55, 1.22, 0, 10));
-craft.position.set(11.5, 0, 6.2);
+craft.position.set(15.5, 0, 10.5);
 craft.rotation.y = 0.3;
 scene.add(craft);
-scene.add(label('クラフト', 11.5, 2.3, 6.2, 0.85));
+scene.add(label('クラフト', 15.5, 2.3, 10.5, 0.85));
 
 // --- Reserved empty spaces: greenhouse / animal barn ---
 function reservedSpace(x, z, w, d, text) {
@@ -354,8 +357,9 @@ function reservedSpace(x, z, w, d, text) {
   scene.add(grp);
   scene.add(label(text, x, 2.0, z + d / 2, 0.9));
 }
-reservedSpace(11.8, -10.4, 7.6, 4.6, '温室 予定地');
-reservedSpace(-12.3, -2.5, 7.6, 7.6, '動物小屋 予定地');
+reservedSpace(16, -13.8, 8.4, 5, '温室 予定地');
+reservedSpace(16, 3.8, 8.4, 6.4, '鶏小屋 予定地');
+reservedSpace(-16, -3.2, 9.4, 9.6, '動物小屋 予定地');
 
 // --- Trees & flowers (light decoration) ---
 function tree(x, z, s = 1) {
@@ -367,7 +371,7 @@ function tree(x, z, s = 1) {
   grp.position.set(x, 0, z); grp.scale.setScalar(s);
   scene.add(grp);
 }
-tree(-15.5, -10.5, 1.15); tree(-9.5, -11.5, 1.0); tree(6.5, -11.8, 1.05); tree(16, -6, 1.0); tree(-16.2, 5.5, 1.1); tree(16.2, 8.5, 1.0); tree(-13, 11.5, 0.95); tree(13.5, 11.8, 0.9); tree(-6.5, -11.8, 0.9);
+tree(-21.5, -14, 1.2); tree(-12, -15.5, 1.05); tree(8, -15.8, 1.1); tree(22.5, -8, 1.05); tree(-22.5, 6, 1.15); tree(22.5, 12, 1.0); tree(-18, 15.5, 1.0); tree(19, 16, 0.95); tree(-7, -15.8, 0.95); tree(-22, -2, 1.0);
 const flowerGeo = new THREE.SphereGeometry(0.14, 8, 6);
 const flowerColors = [0xf6b8c1, 0xf9dc8a, 0xc3b2ea, 0xffffff];
 for (let i = 0; i < 36; i++) {
@@ -381,7 +385,7 @@ for (let i = 0; i < 36; i++) {
 const HERO_SPEED = 1.7; // m/s（Walkの足ぶみに合わせる）
 const RUN_SPEED = 3.3;
 const hero = new THREE.Group();
-hero.position.set(0, 0, 8.2);
+hero.position.set(0, 0, 10.5);
 scene.add(hero);
 let mixer = null, heroIsPlaceholder = true;
 const heroActions = {}; // Idle / Walk / Wave / Bow / Magic / Sit
@@ -644,8 +648,8 @@ function setHeroTargetFromScreen(clientX, clientY) {
   raycaster.setFromCamera(ndc, camera);
   const hit = new THREE.Vector3();
   if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
-  hit.x = THREE.MathUtils.clamp(hit.x, -16.8, 16.8);
-  hit.z = THREE.MathUtils.clamp(hit.z, -12.4, 12.6);
+  hit.x = THREE.MathUtils.clamp(hit.x, -23, 23);
+  hit.z = THREE.MathUtils.clamp(hit.z, -16.8, 17.2);
   // 畑をタップしたら、そばまで歩いて水やり／収穫する
   const plotHits = raycaster.intersectObjects(fieldGroup.children, true);
   const rec = plotHits.length ? plotHits[0].object.userData.plot : null;
