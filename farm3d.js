@@ -289,7 +289,7 @@ hero.position.set(0, 0, 5.5);
 scene.add(hero);
 let mixer = null, heroIsPlaceholder = true;
 const heroActions = {}; // Idle / Walk / Wave / Bow / Magic / Sit
-let oneShotAction = null, sitting = false;
+let oneShotAction = null, sitting = false, currentActionName = null;
 const HERO_TARGET_HEIGHT = 1.65;
 let heroScale = 1;
 
@@ -323,39 +323,43 @@ async function loadHeroModel() {
   return new GLTFLoader().parseAsync(bytes.buffer, '');
 }
 
+function playOnly(name, loopOnce = false) {
+  const action = heroActions[name];
+  if (!action) return null;
+  for (const a of Object.values(heroActions)) if (a !== action) a.stop();
+  action.reset();
+  action.enabled = true;
+  action.setEffectiveWeight(1);
+  action.setLoop(loopOnce ? THREE.LoopOnce : THREE.LoopRepeat, loopOnce ? 1 : Infinity);
+  action.clampWhenFinished = loopOnce;
+  action.play();
+  currentActionName = name;
+  return action;
+}
 function stopOneShot() {
-  if (oneShotAction) { oneShotAction.fadeOut(0.15); oneShotAction = null; }
+  oneShotAction = null;
 }
 function setSitting(on) {
   sitting = on;
   const btn = document.querySelector('[data-action="Sit"]');
   if (btn) btn.setAttribute('aria-pressed', String(on));
-  const sit = heroActions.Sit, idle = heroActions.Idle;
-  if (!sit) return;
+  if (!heroActions.Sit) return;
   if (on) {
     heroMoving = false;
-    stopOneShot();
-    if (heroActions.Walk) heroActions.Walk.fadeOut(0.15);
-    if (idle) idle.fadeOut(0.15);
-    sit.reset().fadeIn(0.2).play();
+    oneShotAction = null;
+    playOnly('Sit');
+    statusEl.textContent = '座っているよ（もう一度「座る」で立つ）';
   } else {
-    sit.fadeOut(0.2);
-    if (idle) idle.reset().fadeIn(0.2).play();
+    playOnly('Idle');
+    statusEl.textContent = '主人公 witch-doll 読み込み済み';
   }
 }
 function playOneShot(name) {
-  const action = heroActions[name];
-  if (!action) return;
-  if (sitting) setSitting(false);
+  if (!heroActions[name]) return;
+  if (sitting) { sitting = false; const b = document.querySelector('[data-action="Sit"]'); if (b) b.setAttribute('aria-pressed', 'false'); }
   heroMoving = false;
-  stopOneShot();
-  if (heroActions.Walk) heroActions.Walk.fadeOut(0.15);
-  if (heroActions.Idle) heroActions.Idle.fadeOut(0.15);
-  action.reset();
-  action.setLoop(THREE.LoopOnce, 1);
-  action.clampWhenFinished = true;
-  action.fadeIn(0.15).play();
-  oneShotAction = action;
+  oneShotAction = playOnly(name, true);
+  statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
 }
 document.querySelectorAll('#actions button').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -384,10 +388,10 @@ loadHeroModel().then(gltf => {
     mixer.addEventListener('finished', e => {
       if (e.action === oneShotAction) {
         oneShotAction = null;
-        if (!sitting && heroActions.Idle) heroActions.Idle.reset().fadeIn(0.2).play();
+        if (!sitting) { playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; }
       }
     });
-    if (heroActions.Idle) heroActions.Idle.play();
+    playOnly('Idle');
     statusEl.textContent = '主人公 witch-doll 読み込み済み';
   }).catch(() => {
     statusEl.textContent = '仮の主人公で移動を検証中（完成版ではありません）';
@@ -476,13 +480,11 @@ function animate() {
     while (diff < -Math.PI) diff += Math.PI * 2;
     hero.rotation.y += diff * Math.min(1, dt * 10);
     if (heroIsPlaceholder) hero.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.09;
-    const walk = heroActions.Walk, idle = heroActions.Idle;
-    if (walk && !walk.isRunning()) { walk.reset().fadeIn(0.15).play(); if (idle) idle.fadeOut(0.15); }
+    if (heroActions.Walk && currentActionName !== 'Walk') playOnly('Walk');
   } else {
     heroMoving = false;
     hero.position.y = 0;
-    const walk = heroActions.Walk, idle = heroActions.Idle;
-    if (walk && walk.isRunning()) { walk.fadeOut(0.2); if (!sitting && !oneShotAction && idle) idle.reset().fadeIn(0.2).play(); }
+    if (currentActionName === 'Walk' && !sitting && !oneShotAction) playOnly('Idle');
   }
   if (mixer) mixer.update(dt);
 
