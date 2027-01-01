@@ -585,12 +585,19 @@ scene.add(label('自宅', 0, 7.1, -14, 0.85));
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     const gltf = await new GLTFLoader().parseAsync(bytes.buffer, '');
     const model = gltf.scene;
+    model.rotation.x = -Math.PI / 2; // GLBはZ軸が上なので起こす
+    model.updateMatrixWorld(true);
     const bbox = new THREE.Box3().setFromObject(model);
     const size = bbox.getSize(new THREE.Vector3());
     const center = bbox.getCenter(new THREE.Vector3());
     const scale = 6.6 / Math.max(size.y, .001);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bbox.min.y * scale, -center.z * scale);
+    // 回転後の中心ずれを補正
+    model.updateMatrixWorld(true);
+    const bbox2 = new THREE.Box3().setFromObject(model);
+    const c2 = bbox2.getCenter(new THREE.Vector3());
+    model.position.x -= c2.x; model.position.z -= c2.z; model.position.y -= bbox2.min.y;
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const holder = new THREE.Group();
     holder.add(model);
@@ -940,6 +947,8 @@ document.querySelectorAll('#actions button').forEach(btn => {
 
 loadHeroModel().then(gltf => {
     const model = gltf.scene;
+    model.rotation.x = -Math.PI / 2; // GLBはZ軸が上なので起こす
+    model.updateMatrixWorld(true);
     const bbox = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3(); bbox.getSize(size);
     heroScale = size.y > 0 ? HERO_TARGET_HEIGHT / size.y : 1;
