@@ -11,6 +11,10 @@ canvas{display:block;touch-action:none}
 #hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));background:rgba(255,250,240,.88);color:#514638;border:1px solid #eadcc5;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.6;pointer-events:none;max-width:min(320px,calc(100vw - 48px))}
 #hud b{font-size:15px}
 #status{color:#877967;font-size:12px}
+#actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:5}
+#actions button{font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
+#actions button:active{background:#f6e3c2}
+#actions button[aria-pressed="true"]{background:#e9d5ff;border-color:#c3a6e8}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -18,6 +22,12 @@ canvas{display:block;touch-action:none}
 </head>
 <body>
 <div id="app"></div>
+<div id="actions">
+<button type="button" data-action="Wave">👋 挨拶</button>
+<button type="button" data-action="Bow">🙇 お礼</button>
+<button type="button" data-action="Magic">✨ 魔法</button>
+<button type="button" data-action="Sit" aria-pressed="false">🪑 座る</button>
+</div>
 <div id="hud"><b>🌷 ぽかぽか牧場 3D試作</b><br>タップした場所へ主人公が歩くよ<br>ドラッグでカメラ回転／ピンチで拡大縮小<div id="status">読み込み中…</div></div>
 <script type="module" src="./farm3d.js"></script>
 </body>

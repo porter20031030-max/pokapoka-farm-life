@@ -283,10 +283,15 @@ for (let i = 0; i < 36; i++) {
 }
 
 // --- Protagonist: GLB if present, placeholder otherwise ---
+const HERO_SPEED = 1.7; // m/s（Walkの足ぶみに合わせる）
 const hero = new THREE.Group();
 hero.position.set(0, 0, 5.5);
 scene.add(hero);
-let mixer = null, walkAction = null, idleAction = null, heroIsPlaceholder = true;
+let mixer = null, heroIsPlaceholder = true;
+const heroActions = {}; // Idle / Walk / Wave / Bow / Magic / Sit
+let oneShotAction = null, sitting = false;
+const HERO_TARGET_HEIGHT = 1.65;
+let heroScale = 1;
 
 function makePlaceholder() {
   const grp = new THREE.Group();
@@ -305,33 +310,88 @@ function makePlaceholder() {
 const placeholder = makePlaceholder();
 hero.add(placeholder);
 
-new GLTFLoader().load(
-  './assets/bucket-girl-3d.glb',
-  gltf => {
+// witch-doll 軽量版。GitHub連携がテキスト書き込み専用のため、
+// モデルは base64 テキスト（assets/witch-doll-light.glb.b64）として置き、
+// ブラウザ側で元のGLBバイナリへ復元して読み込む。見た目は原本のまま。
+async function loadHeroModel() {
+  const res = await fetch('./assets/witch-doll-light.glb.b64');
+  if (!res.ok) throw new Error('model fetch failed: ' + res.status);
+  const b64 = (await res.text()).replace(/\s+/g, '');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new GLTFLoader().parseAsync(bytes.buffer, '');
+}
+
+function stopOneShot() {
+  if (oneShotAction) { oneShotAction.fadeOut(0.15); oneShotAction = null; }
+}
+function setSitting(on) {
+  sitting = on;
+  const btn = document.querySelector('[data-action="Sit"]');
+  if (btn) btn.setAttribute('aria-pressed', String(on));
+  const sit = heroActions.Sit, idle = heroActions.Idle;
+  if (!sit) return;
+  if (on) {
+    heroMoving = false;
+    stopOneShot();
+    if (heroActions.Walk) heroActions.Walk.fadeOut(0.15);
+    if (idle) idle.fadeOut(0.15);
+    sit.reset().fadeIn(0.2).play();
+  } else {
+    sit.fadeOut(0.2);
+    if (idle) idle.reset().fadeIn(0.2).play();
+  }
+}
+function playOneShot(name) {
+  const action = heroActions[name];
+  if (!action) return;
+  if (sitting) setSitting(false);
+  heroMoving = false;
+  stopOneShot();
+  if (heroActions.Walk) heroActions.Walk.fadeOut(0.15);
+  if (heroActions.Idle) heroActions.Idle.fadeOut(0.15);
+  action.reset();
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.fadeIn(0.15).play();
+  oneShotAction = action;
+}
+document.querySelectorAll('#actions button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.action;
+    if (name === 'Sit') setSitting(!sitting);
+    else playOneShot(name);
+  });
+});
+
+loadHeroModel().then(gltf => {
     const model = gltf.scene;
     const bbox = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3(); bbox.getSize(size);
-    const scale = size.y > 0 ? 1.65 / size.y : 1;
-    model.scale.setScalar(scale);
-    model.position.y = -bbox.min.y * scale;
-    model.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    heroScale = size.y > 0 ? HERO_TARGET_HEIGHT / size.y : 1;
+    model.scale.setScalar(heroScale);
+    model.position.y = -bbox.min.y * heroScale;
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     hero.remove(placeholder);
     hero.add(model);
     heroIsPlaceholder = false;
-    if (gltf.animations.length) {
-      mixer = new THREE.AnimationMixer(model);
-      const byName = n => gltf.animations.find(a => a.name.toLowerCase() === n);
-      const idle = byName('idle'), walk = byName('walk');
-      if (idle) { idleAction = mixer.clipAction(idle); idleAction.play(); }
-      if (walk) { walkAction = mixer.clipAction(walk); }
-    }
-    statusEl.textContent = '主人公モデル読み込み済み';
-  },
-  undefined,
-  () => {
+    mixer = new THREE.AnimationMixer(model);
+    for (const clip of gltf.animations) heroActions[clip.name] = mixer.clipAction(clip);
+    // Walk はその場足ぶみ。原本メモの「1秒に約0.46m（拡大倍率をかける）」に
+    // 移動速度を合わせ、足がすべらないように再生速度を決める。
+    if (heroActions.Walk) heroActions.Walk.timeScale = HERO_SPEED / (0.46 * heroScale);
+    mixer.addEventListener('finished', e => {
+      if (e.action === oneShotAction) {
+        oneShotAction = null;
+        if (!sitting && heroActions.Idle) heroActions.Idle.reset().fadeIn(0.2).play();
+      }
+    });
+    if (heroActions.Idle) heroActions.Idle.play();
+    statusEl.textContent = '主人公 witch-doll 読み込み済み';
+  }).catch(() => {
     statusEl.textContent = '仮の主人公で移動を検証中（完成版ではありません）';
-  }
-);
+  });
 
 // --- Tap-to-move + camera gestures ---
 const raycaster = new THREE.Raycaster();
@@ -348,6 +408,8 @@ function setHeroTargetFromScreen(clientX, clientY) {
   const maxR = ISLAND_R - 1.2;
   if (r > maxR) { hit.x *= maxR / r; hit.z *= maxR / r; }
   heroTarget.set(hit.x, 0, hit.z);
+  if (sitting) setSitting(false);
+  stopOneShot();
   heroMoving = true;
 }
 
@@ -406,7 +468,7 @@ function animate() {
   const toTarget = heroTarget.clone().sub(hero.position); toTarget.y = 0;
   const distLeft = toTarget.length();
   if (heroMoving && distLeft > 0.08) {
-    const step = Math.min(distLeft, 4.2 * dt);
+    const step = Math.min(distLeft, HERO_SPEED * dt);
     hero.position.addScaledVector(toTarget.normalize(), step);
     const targetRot = Math.atan2(toTarget.x, toTarget.z);
     let diff = targetRot - hero.rotation.y;
@@ -414,11 +476,13 @@ function animate() {
     while (diff < -Math.PI) diff += Math.PI * 2;
     hero.rotation.y += diff * Math.min(1, dt * 10);
     if (heroIsPlaceholder) hero.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.09;
-    if (walkAction && !walkAction.isRunning()) { walkAction.reset().fadeIn(0.15).play(); if (idleAction) idleAction.fadeOut(0.15); }
+    const walk = heroActions.Walk, idle = heroActions.Idle;
+    if (walk && !walk.isRunning()) { walk.reset().fadeIn(0.15).play(); if (idle) idle.fadeOut(0.15); }
   } else {
     heroMoving = false;
     hero.position.y = 0;
-    if (walkAction && walkAction.isRunning()) { walkAction.fadeOut(0.2); if (idleAction) idleAction.reset().fadeIn(0.2).play(); }
+    const walk = heroActions.Walk, idle = heroActions.Idle;
+    if (walk && walk.isRunning()) { walk.fadeOut(0.2); if (!sitting && !oneShotAction && idle) idle.reset().fadeIn(0.2).play(); }
   }
   if (mixer) mixer.update(dt);
 
