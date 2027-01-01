@@ -219,13 +219,23 @@ for (let row = 0; row < 3; row++) {
 scene.add(fieldGroup);
 scene.add(label('畑 12区画', 0, 2.1, -8.3, 0.9));
 // --- 農業システム（ChatGPT製モジュール）接続 ---
-const farm = createFarmingSystem({ season: 'autumn', money: 500 });
-farm.addSeeds('sweet_potato', 12);
-farm.addSeeds('eggplant', 6);
-// 初期状態：6区画は耕して植え済み（成長段階ばらばら）、残りは未耕作
-for (let i = 0; i < 6; i++) {
-  farm.till(`plot_${i + 1}`);
-  farm.plant(`plot_${i + 1}`, i % 2 ? 'eggplant' : 'sweet_potato');
+const FARM_SAVE_KEY = 'pokapoka-farm3d-v1';
+let farm;
+try {
+  const saved = JSON.parse(localStorage.getItem(FARM_SAVE_KEY) || 'null');
+  farm = saved ? createFarmingSystem({ state: saved }) : null;
+} catch { farm = null; }
+if (!farm) {
+  farm = createFarmingSystem({ season: 'autumn', money: 500 });
+  farm.addSeeds('sweet_potato', 12);
+  farm.addSeeds('eggplant', 6);
+  for (let i = 0; i < 6; i++) {
+    farm.till(`plot_${i + 1}`);
+    farm.plant(`plot_${i + 1}`, i % 2 ? 'eggplant' : 'sweet_potato');
+  }
+}
+function saveFarm() {
+  try { localStorage.setItem(FARM_SAVE_KEY, JSON.stringify(farm.getState())); } catch {}
 }
 function refreshPlotVisuals() {
   const st = farm.getState();
@@ -460,7 +470,17 @@ function playOneShot(name) {
   actionT = 0; actionDur = heroActions[name].getClip().duration;
   oneShotAction = playOnly(name, true);
   statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
-  if (name === 'Magic') { playAdditive('MagicRaise'); spawnMagicSparkles(); }
+  if (name === 'Magic') {
+    playAdditive('MagicRaise'); spawnMagicSparkles();
+    const p = nearestPlot();
+    if (p && farm.getPlotSummary(p.id).cropId) {
+      try {
+        farm.applyMagicBlessing(p.id, { growthBonus: 1, qualityBonus: 1 });
+        saveFarm(); refreshPlotVisuals();
+        statusEl.textContent = '魔法を使っているよ（近くの作物に祝福！）';
+      } catch {}
+    }
+  }
 }
 // 水やり・収穫：専用クリップが無いため Idle を土台に骨の上書きで演じる
 function playAdditive(name) {
@@ -508,7 +528,7 @@ function finishFarmAction() {
   } catch (e) {
     statusEl.textContent = e instanceof FarmingError ? e.message : 'うまくいかなかったよ';
   }
-  refreshPlotVisuals();
+  refreshPlotVisuals(); saveFarm();
   heroState = 'idle'; activePlot = null;
   playOnly('Idle');
 }
@@ -529,8 +549,20 @@ document.querySelectorAll('#actions button').forEach(btn => {
     if (name === 'Sit') setSitting(!sitting);
     else if (name === 'NextDay') {
       const { grown } = farm.advanceDay();
-      refreshPlotVisuals();
+      refreshPlotVisuals(); saveFarm();
       farmHud(grown.length ? `朝になったよ。${grown.length}区画が育ったよ` : '朝になったよ');
+    }
+    else if (name === 'Ship') {
+      const st = farm.getState();
+      let total = 0, count = 0;
+      for (const [cropId, byQuality] of Object.entries(st.inventory.produce || {})) {
+        const entries = typeof byQuality === 'number' ? [['normal', byQuality]] : Object.entries(byQuality);
+        for (const [quality, amount] of entries) {
+          if (amount > 0) { const r = farm.ship(cropId, amount, quality); total += r.shipment.revenue; count += amount; }
+        }
+      }
+      saveFarm();
+      farmHud(count ? `${count}個を出荷して${total}Gもらったよ` : '出荷できる作物がないよ');
     }
     else if (name === 'Water') playFarmAction('water');
     else if (name === 'Harvest') playFarmAction('harvest');

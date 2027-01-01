@@ -24,22 +24,57 @@ export const FARMING_RULES = Object.freeze({
   restoreStaminaAtDayStart: true
 });
 
+export const DEFAULT_FERTILIZERS = Object.freeze({
+  growth_compost: {
+    id: "growth_compost", name: "成長の堆肥", price: 35,
+    growthBonus: 0.25, qualityBonus: 0, yieldBonus: 0
+  },
+  quality_compost: {
+    id: "quality_compost", name: "品質の堆肥", price: 45,
+    growthBonus: 0, qualityBonus: 1, yieldBonus: 0
+  },
+  harvest_compost: {
+    id: "harvest_compost", name: "豊作の堆肥", price: 55,
+    growthBonus: 0, qualityBonus: 0, yieldBonus: 1
+  }
+});
+
 export const DEFAULT_CROPS = Object.freeze({
+  turnip: {
+    id: "turnip", name: "かぶ", season: "spring", plotType: "normal",
+    growthDays: 4, seedPrice: 12, sellPrice: 32, yield: 1
+  },
+  cucumber: {
+    id: "cucumber", name: "きゅうり", season: "spring", plotType: "normal",
+    growthDays: 6, seedPrice: 16, sellPrice: 42, yield: 1
+  },
+  tomato: {
+    id: "tomato", name: "トマト", season: "summer", plotType: "normal",
+    growthDays: 7, seedPrice: 20, sellPrice: 50, yield: 1
+  },
+  corn: {
+    id: "corn", name: "とうもろこし", season: "summer", plotType: "normal",
+    growthDays: 8, seedPrice: 24, sellPrice: 64, yield: 1
+  },
   sweet_potato: {
-    id: "sweet_potato", name: "さつまいも", season: "autumn",
+    id: "sweet_potato", name: "さつまいも", season: "autumn", plotType: "normal",
     growthDays: 6, seedPrice: 20, sellPrice: 55, yield: 1
   },
   eggplant: {
-    id: "eggplant", name: "なす", season: "autumn",
+    id: "eggplant", name: "なす", season: "autumn", plotType: "normal",
     growthDays: 7, seedPrice: 18, sellPrice: 48, yield: 1
   },
   spinach: {
-    id: "spinach", name: "ほうれん草", season: "winter",
+    id: "spinach", name: "ほうれん草", season: "winter", plotType: "normal",
     growthDays: 5, seedPrice: 14, sellPrice: 38, yield: 1
   },
   cabbage: {
-    id: "cabbage", name: "キャベツ", season: "winter",
+    id: "cabbage", name: "キャベツ", season: "winter", plotType: "normal",
     growthDays: 8, seedPrice: 22, sellPrice: 62, yield: 1
+  },
+  rice: {
+    id: "rice", name: "お米", season: "summer", plotType: "paddy",
+    growthDays: 9, seedPrice: 28, sellPrice: 78, yield: 1
   }
 });
 
@@ -57,7 +92,14 @@ export class FarmingSystem {
   constructor(options = {}) {
     this.rules = { ...FARMING_RULES, ...(options.rules || {}) };
     this.crops = { ...DEFAULT_CROPS, ...(options.crops || {}) };
+    this.fertilizers = { ...DEFAULT_FERTILIZERS, ...(options.fertilizers || {}) };
+    this.qualityTiers = options.qualityTiers || [
+      { id: "normal", minScore: 0, priceMultiplier: 1 },
+      { id: "silver", minScore: 1, priceMultiplier: 1.25 },
+      { id: "gold", minScore: 3, priceMultiplier: 1.6 }
+    ];
     this.state = options.state ? clone(options.state) : this.createInitialState(options);
+    this.migrateState();
     this.validateState();
   }
 
@@ -68,7 +110,7 @@ export class FarmingSystem {
       day: options.day ?? 1,
       season: options.season ?? "spring",
       stamina: this.rules.initialStamina,
-      inventory: { seeds: {}, crops: {}, produce: {}, money: options.money ?? 500 },
+      inventory: { seeds: {}, fertilizers: {}, crops: {}, produce: {}, produceByQuality: {}, money: options.money ?? 500 },
       plots: Array.from({ length: count }, (_, i) => ({
         id: `plot_${i + 1}`,
         type: "normal",
@@ -92,6 +134,20 @@ export class FarmingSystem {
       shippingBin: [],
       log: []
     };
+  }
+
+  migrateState() {
+    // 旧セーブデータとの互換性を保ち、品質別在庫を追加する。
+    this.state.inventory.produce ||= {};
+    this.state.inventory.produceByQuality ||= {};
+    this.state.inventory.seeds ||= {};
+    this.state.inventory.fertilizers ||= {};
+    this.state.inventory.crops ||= {};
+    for (const [cropId, amount] of Object.entries(this.state.inventory.produce)) {
+      if (!this.state.inventory.produceByQuality[cropId]) {
+        this.state.inventory.produceByQuality[cropId] = { normal: amount };
+      }
+    }
   }
 
   validateState() {
@@ -170,6 +226,9 @@ export class FarmingSystem {
     if (crop.season && crop.season !== this.state.season) {
       throw new FarmingError("WRONG_SEASON", "この種は現在の季節には植えられません。");
     }
+    if (crop.plotType && crop.plotType !== plot.type) {
+      throw new FarmingError("WRONG_PLOT_TYPE", crop.plotType === "paddy" ? "この作物は水田に植えてください。" : "この作物は通常の畑に植えてください。");
+    }
     const stock = this.state.inventory.seeds[cropId] || 0;
     if (stock < 1) throw new FarmingError("NO_SEEDS", "種を持っていません。");
     this.state.inventory.seeds[cropId] = stock - 1;
@@ -195,17 +254,68 @@ export class FarmingSystem {
     return this.getState();
   }
 
-  applyFertilizer(plotId, fertilizerId, effect = {}) {
+  addFertilizer(fertilizerId, amount = 1) {
+    if (!this.fertilizers[fertilizerId]) throw new FarmingError("FERTILIZER_NOT_FOUND", "肥料データが見つかりません。");
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "個数が正しくありません。");
+    this.state.inventory.fertilizers[fertilizerId] = (this.state.inventory.fertilizers[fertilizerId] || 0) + amount;
+    return this.getState();
+  }
+
+  buyFertilizer(fertilizerId, amount = 1) {
+    const fertilizer = this.fertilizers[fertilizerId];
+    if (!fertilizer) throw new FarmingError("FERTILIZER_NOT_FOUND", "肥料データが見つかりません。");
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "個数が正しくありません。");
+    const total = fertilizer.price * amount;
+    if (this.state.inventory.money < total) throw new FarmingError("NOT_ENOUGH_MONEY", "お金が足りません。");
+    this.state.inventory.money -= total;
+    this.addFertilizer(fertilizerId, amount);
+    this.addLog("fertilizer_purchase", { fertilizerId, amount, total });
+    return this.getState();
+  }
+
+  applyFertilizer(plotId, fertilizerId, effect = null) {
     const plot = this.getPlot(plotId);
     if (!plot.cropId) throw new FarmingError("NO_CROP", "肥料を使う作物がありません。");
-    // 肥料の種類・入手方法・効果量は未確定のため、効果値は呼び出し側から注入する。
+    if (plot.fertilizer) throw new FarmingError("ALREADY_FERTILIZED", "この作物にはすでに肥料を使っています。");
+    const catalogEntry = this.fertilizers[fertilizerId];
+    const stock = this.state.inventory.fertilizers[fertilizerId] || 0;
+    if (catalogEntry && stock < 1) throw new FarmingError("NO_FERTILIZER", "その肥料を持っていません。");
+    if (!catalogEntry && !effect) throw new FarmingError("FERTILIZER_NOT_FOUND", "肥料データが見つかりません。");
+    const selected = effect || catalogEntry;
+    const values = [selected.growthBonus || 0, selected.qualityBonus || 0, selected.yieldBonus || 0];
+    if (values.some(value => !Number.isFinite(value) || value < 0)) throw new FarmingError("INVALID_FERTILIZER_EFFECT", "肥料の効果値が正しくありません。");
+    if (catalogEntry) this.state.inventory.fertilizers[fertilizerId] = stock - 1;
     plot.fertilizer = {
       id: fertilizerId,
+      growthBonus: Number(selected.growthBonus || 0),
+      qualityBonus: Number(selected.qualityBonus || 0),
+      yieldBonus: Number(selected.yieldBonus || 0)
+    };
+    this.addLog("fertilize", { plotId, fertilizerId });
+    return this.getState();
+  }
+
+  getAvailableFertilizers() {
+    return Object.values(this.fertilizers).map(fertilizer => ({
+      ...clone(fertilizer),
+      stock: this.state.inventory.fertilizers[fertilizer.id] || 0
+    }));
+  }
+
+  applyMagicBlessing(plotId, effect = {}) {
+    const plot = this.getPlot(plotId);
+    if (!plot.cropId) throw new FarmingError("NO_CROP", "魔法をかける作物がありません。");
+    // 魔法熟練度・魔力消費は魔法システム側で管理し、ここでは効果だけ受け取る。
+    const values = [effect.growthBonus || 0, effect.qualityBonus || 0, effect.yieldBonus || 0];
+    if (values.some(value => !Number.isFinite(value) || value < 0)) {
+      throw new FarmingError("INVALID_MAGIC_EFFECT", "魔法の効果値が正しくありません。");
+    }
+    plot.magicBlessing = {
       growthBonus: Number(effect.growthBonus || 0),
       qualityBonus: Number(effect.qualityBonus || 0),
       yieldBonus: Number(effect.yieldBonus || 0)
     };
-    this.addLog("fertilize", { plotId, fertilizerId });
+    this.addLog("magic_blessing", { plotId, cropId: plot.cropId, effect: plot.magicBlessing });
     return this.getState();
   }
 
@@ -215,7 +325,7 @@ export class FarmingSystem {
       if (!plot.cropId) continue;
       if (plot.wateredOnDay === this.state.day) {
         const crop = this.getCrop(plot.cropId);
-        const bonus = plot.fertilizer?.growthBonus || 0;
+        const bonus = (plot.fertilizer?.growthBonus || 0) + (plot.magicBlessing?.growthBonus || 0);
         plot.growth = Math.min(crop.growthDays, plot.growth + 1 + bonus);
         grown.push({ plotId: plot.id, cropId: plot.cropId, growth: plot.growth, growthDays: crop.growthDays });
       }
@@ -234,35 +344,46 @@ export class FarmingSystem {
     const crop = this.getCrop(plot.cropId);
     if (plot.growth < crop.growthDays) throw new FarmingError("NOT_MATURE", "作物はまだ育ちきっていません。");
     const fertilizer = plot.fertilizer || {};
-    const amount = Math.max(1, crop.yield + (fertilizer.yieldBonus || 0));
-    const qualityBonus = fertilizer.qualityBonus || 0;
+    const magic = plot.magicBlessing || {};
+    const amount = Math.max(1, crop.yield + (fertilizer.yieldBonus || 0) + (magic.yieldBonus || 0));
+    const qualityScore = (crop.baseQuality || 0) + (fertilizer.qualityBonus || 0) + (magic.qualityBonus || 0);
+    const tier = [...this.qualityTiers].sort((a, b) => b.minScore - a.minScore)
+      .find(candidate => qualityScore >= candidate.minScore) || this.qualityTiers[0];
     const item = {
       cropId: crop.id,
       name: crop.name,
       amount,
-      quality: qualityBonus > 0 ? "high" : "normal",
-      unitPrice: crop.sellPrice,
+      quality: tier.id,
+      qualityScore,
+      unitPrice: Math.round(crop.sellPrice * tier.priceMultiplier),
       harvestedOnDay: this.state.day
     };
     this.state.inventory.produce[crop.id] = (this.state.inventory.produce[crop.id] || 0) + amount;
+    this.state.inventory.produceByQuality[crop.id] ||= {};
+    this.state.inventory.produceByQuality[crop.id][tier.id] =
+      (this.state.inventory.produceByQuality[crop.id][tier.id] || 0) + amount;
     Object.assign(plot, {
       soil: "tilled", cropId: null, growth: 0,
-      wateredOnDay: null, plantedOnDay: null, fertilizer: null
+      wateredOnDay: null, plantedOnDay: null, fertilizer: null, magicBlessing: null
     });
     this.addLog("harvest", { plotId, item });
     return { item, state: this.getState() };
   }
 
-  ship(cropId, amount) {
+  ship(cropId, amount, quality = "normal") {
     const crop = this.getCrop(cropId);
     const stock = this.state.inventory.produce[cropId] || 0;
-    if (!Number.isInteger(amount) || amount < 1 || amount > stock) {
-      throw new FarmingError("INVALID_SHIP_AMOUNT", "出荷する個数が正しくありません。");
+    const qualityStock = this.state.inventory.produceByQuality[cropId]?.[quality] || 0;
+    if (!Number.isInteger(amount) || amount < 1 || amount > stock || amount > qualityStock) {
+      throw new FarmingError("INVALID_SHIP_AMOUNT", "指定した品質の出荷在庫が足りません。");
     }
     this.state.inventory.produce[cropId] = stock - amount;
-    const revenue = crop.sellPrice * amount;
+    this.state.inventory.produceByQuality[cropId][quality] = qualityStock - amount;
+    const tier = this.qualityTiers.find(candidate => candidate.id === quality);
+    const unitPrice = Math.round(crop.sellPrice * (tier?.priceMultiplier ?? 1));
+    const revenue = unitPrice * amount;
     this.state.inventory.money += revenue;
-    const shipment = { cropId, name: crop.name, amount, revenue, day: this.state.day };
+    const shipment = { cropId, name: crop.name, amount, quality, unitPrice, revenue, day: this.state.day };
     this.state.shippingBin.push(shipment);
     this.addLog("ship", shipment);
     return { shipment, state: this.getState() };
