@@ -21,6 +21,16 @@ canvas{display:block;touch-action:none}
 #portrait figure{margin:0 0 calc(84px + env(safe-area-inset-bottom));background:rgba(255,250,240,.95);border:1px solid #eadcc5;border-radius:18px;padding:12px 18px 8px;text-align:center;color:#514638}
 #portrait img{height:min(62vh,560px);display:block}
 #portrait figcaption{font-size:14px;padding:6px 0 4px}
+#bagBtn{position:fixed;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:5;font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
+#bag{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;background:rgba(60,50,80,.35)}
+#bag.open{display:flex}
+#bagPanel{background:#fffaf0;border:2px solid #eadcc5;border-radius:22px;padding:18px;width:min(430px,92vw);max-height:78vh;overflow:auto;color:#514638;box-shadow:0 10px 30px rgba(80,60,40,.25)}
+#bagPanel h2{margin:0 0 4px;font-size:18px}
+#bagPanel h3{margin:14px 0 6px;font-size:14px;color:#877967}
+.bagGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:10px}
+.bagItem{background:#fff;border:1.5px solid #f0e2c8;border-radius:16px;padding:8px 4px 6px;text-align:center;font-size:12px}
+.bagItem svg{width:44px;height:44px;display:block;margin:0 auto 2px}
+.bagEmpty{font-size:13px;color:#877967}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -41,8 +51,10 @@ canvas{display:block;touch-action:none}
 <button type="button" data-action="Craft">🍳 料理</button>
 </div>
 <button type="button" id="portraitBtn">🧙 主人公</button>
+<button type="button" id="bagBtn">🎒 持ち物</button>
+<div id="bag" role="dialog" aria-label="持ち物欄"><div id="bagPanel"></div></div>
 <div id="portrait" role="dialog" aria-label="主人公の立ち絵"><figure><img id="portraitImg" alt="主人公 witch-doll の立ち絵"><figcaption>主人公 witch-doll（タップで閉じる）</figcaption></figure></div>
 <div id="hud"><b>🌷 ぽかぽか牧場 3D試作</b><br>タップした場所へ歩く／畑をタップで水やり・収穫<br>ドラッグでカメラ回転／ピンチで拡大縮小<div id="status">読み込み中…</div></div>
-<script type="module" src="./farm3d.js?v=34"></script>
+<script type="module" src="./farm3d.js?v=35"></script>
 </body>
 </html>

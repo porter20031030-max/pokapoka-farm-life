@@ -206,17 +206,9 @@ for (let row = 0; row < 3; row++) {
     const ridges = [];
     for (let r = -1; r <= 1; r++) { const rg = box(2.5, 0.14, 0.5, 0x75513a, 0, 0.36, r * 0.85); ridges.push(rg); plot.add(rg); }
     const sprouts = [];
-    if ((row + col) % 2 === 0) {
-      for (let i = 0; i < 5; i++) {
-        const sx = -0.95 + (i % 3) * 0.95, sz = -0.85 + Math.floor(i / 3) * 1.7;
-        const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 7), mat(sproutColors[(row + col + i) % 3], { flatShading: true }));
-        sprout.position.set(sx, 0.66, sz); sprout.castShadow = true;
-        sprouts.push(sprout);
-        plot.add(sprout);
-      }
-    }
+    const cropGroup = new THREE.Group(); plot.add(cropGroup);
     plot.position.set(x, 0, z);
-    const rec = { id: `plot_${plots.length + 1}`, group: plot, x, z, grown: false, wet: false, sprouts, soilMats: [soil.material, ...ridges.map(r => r.material)], timer: 0 };
+    const rec = { id: `plot_${plots.length + 1}`, group: plot, x, z, grown: false, wet: false, sprouts, cropGroup, soilMats: [soil.material, ...ridges.map(r => r.material)], timer: 0, visualKey: '' };
     plot.traverse(o => { o.userData.plot = rec; });
     plots.push(rec);
     fieldGroup.add(plot);
@@ -256,19 +248,75 @@ function saveCooking() { try { localStorage.setItem(COOK_SAVE_KEY, JSON.stringif
 function saveFarm() {
   try { localStorage.setItem(FARM_SAVE_KEY, JSON.stringify(farm.getState())); } catch {}
 }
+// --- 作物ごとの3Dモデル（絵本調・段階で育つ） ---
+function leaf(x, y, z, s, color, rz = 0.6) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mat(color, { flatShading: true }));
+  m.scale.set(1.4 * s, 0.35 * s, 0.8 * s); m.position.set(x, y, z); m.rotation.z = rz; m.castShadow = true;
+  return m;
+}
+function buildCrop(cropId, stage) {
+  const g = new THREE.Group();
+  const fruit = stage === 'nearly_mature' || stage === 'mature';
+  const big = stage === 'mature' ? 1.15 : stage === 'nearly_mature' ? 1 : stage === 'growing' ? 0.75 : 0.45;
+  const spots = [[-0.85, -0.8], [0, -0.85], [0.85, -0.8], [-0.45, 0.75], [0.5, 0.75]];
+  for (const [sx, sz] of spots) {
+    const p = new THREE.Group(); p.position.set(sx, 0.42, sz); p.scale.setScalar(big);
+    const stem = cyl(0.035, 0.05, 0.55, 0x5d9c4e, 0, 0.27, 0, 6); p.add(stem);
+    if (cropId === 'sweet_potato') { // 地を這う葉
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; p.add(leaf(Math.cos(a) * 0.3, 0.12, Math.sin(a) * 0.3, 1.1, i % 2 ? 0x6db35e : 0x7fbf6a, 0.2)); }
+      if (fruit) p.add(ball(0.16, 0xa85b8a, 0.25, 0.1, 0.2));
+    } else if (cropId === 'eggplant') {
+      p.add(leaf(-0.25, 0.45, 0, 1.2, 0x5d9c4e)); p.add(leaf(0.25, 0.55, 0.1, 1.2, 0x6db35e, -0.6)); p.add(leaf(0, 0.7, -0.15, 1.1, 0x7fbf6a, 0));
+      if (fruit) { const e = ball(0.17, 0x5b3a8a, 0.28, 0.35, 0.15); e.scale.y = 1.5; p.add(e); const e2 = ball(0.14, 0x6b4a9a, -0.3, 0.42, -0.1); e2.scale.y = 1.5; p.add(e2); }
+    } else if (cropId === 'tomato') {
+      p.add(leaf(-0.28, 0.5, 0, 1, 0x5d9c4e)); p.add(leaf(0.28, 0.65, 0, 1, 0x6db35e, -0.6)); p.add(leaf(0, 0.85, 0.1, 0.9, 0x7fbf6a, 0));
+      if (fruit) { p.add(ball(0.16, 0xe0503c, 0.3, 0.45, 0.18)); p.add(ball(0.14, 0xe86a4a, -0.3, 0.6, -0.12)); p.add(ball(0.12, 0xd94f3d, 0.05, 0.75, 0.22)); }
+    } else if (cropId === 'corn') {
+      stem.scale.y = 2.2; stem.position.y = 0.6;
+      for (let i = 0; i < 4; i++) p.add(leaf(i % 2 ? 0.3 : -0.3, 0.4 + i * 0.28, 0, 1.3, 0x8fce62, i % 2 ? -0.9 : 0.9));
+      if (fruit) { const c = cyl(0.11, 0.13, 0.42, 0xf2c94c, 0.22, 0.95, 0.1, 8); c.rotation.z = -0.4; p.add(c); }
+    } else if (cropId === 'cucumber') {
+      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; p.add(leaf(Math.cos(a) * 0.32, 0.18 + i * 0.08, Math.sin(a) * 0.32, 1.15, 0x6db35e, 0.3)); }
+      if (fruit) { const c = cyl(0.08, 0.08, 0.45, 0x3f8a4a, 0.3, 0.25, 0.15, 8); c.rotation.z = 1.1; p.add(c); }
+    } else if (cropId === 'turnip') {
+      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; p.add(leaf(Math.cos(a) * 0.18, 0.42, Math.sin(a) * 0.18, 0.9, 0x7fbf6a, Math.cos(a) * 0.7)); }
+      if (fruit) p.add(ball(0.24, 0xf7f3e8, 0, 0.16, 0));
+    } else if (cropId === 'cabbage') {
+      p.add(ball(0.34, 0x9fd08a, 0, 0.28, 0));
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; p.add(leaf(Math.cos(a) * 0.36, 0.16, Math.sin(a) * 0.36, 1.2, 0x7fbf6a, 0.15)); }
+    } else if (cropId === 'spinach') {
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.add(leaf(Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2, 1, 0x4a8a4e, Math.cos(a) * 0.8)); }
+    } else if (cropId === 'rice') {
+      for (let i = 0; i < 5; i++) { const s2 = cyl(0.02, 0.03, 0.9, 0xa8c686, (i - 2) * 0.12, 0.45, (i % 2) * 0.12, 5); s2.rotation.z = (i - 2) * 0.12; p.add(s2); }
+      if (fruit) p.add(ball(0.13, 0xf2d98a, 0.15, 0.92, 0.05));
+    } else {
+      p.add(leaf(-0.2, 0.5, 0, 1, 0x7fbf6a)); p.add(leaf(0.2, 0.6, 0, 1, 0x93cc74, -0.6));
+      if (fruit) p.add(ball(0.15, 0xf2a65a, 0.25, 0.4, 0.15));
+    }
+    g.add(p);
+  }
+  return g;
+}
 function refreshPlotVisuals() {
   for (const p of plots) {
     const v = farm.getPlotVisualState(p.id);
-    p.soil.material.color.set(v.stage === 'empty_soil' ? 0xcbb59d : v.wateredToday ? 0x5f4632 : 0x8a6844);
-    const stageScale = { seedling: 0.45, growing: 0.8, nearly_mature: 1.05, mature: 1.2 }[v.stage] || 0;
-    p.sprouts.visible = stageScale > 0;
-    p.sprouts.scale.setScalar(stageScale || 0.001);
-    p.sprouts.children.forEach((s) => { if (s.material) s.material = v.harvestReady ? sproutReadyMat : sproutMat; });
+    p.soilMats.forEach((m, i) => m.color.set(v.stage === 'empty_soil' ? (i ? 0xb59a7d : 0xcbb59d) : v.wateredToday ? (i ? 0x4e3826 : 0x5f4632) : (i ? 0x75513a : 0x8a6844)));
+    const key = `${v.cropId || ''}:${v.stage}`;
+    if (key !== p.visualKey) {
+      p.visualKey = key;
+      p.cropGroup.clear();
+      if (v.cropId && v.stage !== 'empty_soil' && v.stage !== 'tilled_soil') {
+        const model = buildCrop(v.cropId, v.stage);
+        model.traverse(o => { o.userData.plot = p; });
+        p.cropGroup.add(model);
+      }
+    }
   }
 }
 function farmHud(prefix) {
-  const st = farm.getState();
-  statusEl.textContent = `${prefix}（${st.day}日目・体力${st.stamina}・${st.inventory.money}G）`;
+  const o = farm.getFarmOverview();
+  const seasonNames = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+  statusEl.textContent = `${prefix}（${seasonNames[o.season]}${o.day}日目・体力${o.stamina}・${o.money}G${o.harvestReadyCount ? `・収穫可能${o.harvestReadyCount}` : ''}）`;
 }
 
 // --- Paddy field (independent) ---
@@ -944,3 +992,49 @@ document.getElementById('portraitBtn').addEventListener('click', async () => {
 portraitEl.addEventListener('click', () => portraitEl.classList.remove('open'));
 
 refreshPlotVisuals();
+
+// --- 持ち物欄（絵本調アイコン） ---
+const ICONS = {
+  seed: '<ellipse cx="22" cy="30" rx="9" ry="12" fill="#c9a189" stroke="#8a6844" stroke-width="2.5" transform="rotate(-18 22 30)"/><path d="M22 18 Q24 10 32 8 Q31 17 23 19" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
+  sweet_potato: '<path d="M10 30 Q14 16 30 15 Q40 16 38 27 Q35 39 21 38 Q11 37 10 30Z" fill="#b06a9a" stroke="#8a4a74" stroke-width="2.5"/><path d="M24 15 Q26 8 34 7 Q33 15 25 16" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
+  eggplant: '<path d="M28 14 Q40 20 37 32 Q34 42 24 41 Q15 39 16 29 Q17 18 28 14Z" fill="#6b4a9a" stroke="#4a3070" stroke-width="2.5"/><path d="M22 16 Q24 8 32 7 L30 15 Q26 18 22 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/>',
+  tomato: '<circle cx="24" cy="29" r="14" fill="#e86a4a" stroke="#c44a30" stroke-width="2.5"/><path d="M24 16 L20 9 L24 12 L28 8 L28 15 Q33 12 35 16 Q29 19 24 16Z" fill="#5d9c4e" stroke="#477a3a" stroke-width="2"/><ellipse cx="18" cy="24" rx="4" ry="6" fill="#f6a58a" opacity=".7"/>',
+  corn: '<ellipse cx="24" cy="24" rx="9" ry="16" fill="#f2c94c" stroke="#d9a832" stroke-width="2.5"/><path d="M15 30 Q6 34 8 44 Q16 42 19 34Z M33 30 Q42 34 40 44 Q32 42 29 34Z" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
+  cucumber: '<rect x="12" y="18" width="28" height="12" rx="6" fill="#5da85e" stroke="#3f7a42" stroke-width="2.5" transform="rotate(-24 26 24)"/><circle cx="20" cy="22" r="1.6" fill="#cdeac0"/><circle cx="28" cy="26" r="1.6" fill="#cdeac0"/>',
+  turnip: '<path d="M13 24 Q24 15 35 24 Q34 37 24 43 Q14 37 13 24Z" fill="#fdf8ee" stroke="#cbb59d" stroke-width="2.5"/><path d="M24 18 Q20 8 12 8 Q15 17 22 19 M24 18 Q25 7 33 6 Q32 16 26 19" fill="#7fbf6a" stroke="#5d9c4e" stroke-width="2"/>',
+  cabbage: '<circle cx="24" cy="27" r="15" fill="#b5dc9a" stroke="#7fa35e" stroke-width="2.5"/><path d="M12 22 Q24 14 36 22 M14 34 Q24 40 34 34 M24 13 Q19 27 24 41" fill="none" stroke="#7fa35e" stroke-width="2"/>',
+  spinach: '<path d="M24 42 Q10 34 13 18 Q22 22 24 32 Q26 20 36 16 Q38 34 24 42Z" fill="#5da85e" stroke="#3f7a42" stroke-width="2.5"/><path d="M24 40 L24 20" stroke="#cdeac0" stroke-width="2.5"/>',
+  rice: '<path d="M24 44 L24 16 M24 22 Q14 20 11 10 M24 18 Q34 16 37 7" stroke="#a8c686" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="13" cy="13" rx="4" ry="7" fill="#f2d98a" stroke="#d9b85c" stroke-width="2" transform="rotate(-30 13 13)"/><ellipse cx="35" cy="10" rx="4" ry="7" fill="#f2d98a" stroke="#d9b85c" stroke-width="2" transform="rotate(30 35 10)"/>',
+  egg: '<ellipse cx="24" cy="27" rx="12" ry="15" fill="#fff6e8" stroke="#e0c9a8" stroke-width="2.5"/>',
+  milk: '<path d="M17 14 L31 14 L33 42 L15 42Z" fill="#fdfdf8" stroke="#b8c9d4" stroke-width="2.5"/><rect x="19" y="7" width="10" height="7" rx="2" fill="#e5989b" stroke="#c4747a" stroke-width="2"/>',
+  wool: '<circle cx="17" cy="28" r="9" fill="#fdf6ec" stroke="#d9c7a7" stroke-width="2.5"/><circle cx="28" cy="24" r="10" fill="#fffaf0" stroke="#d9c7a7" stroke-width="2.5"/><circle cx="25" cy="34" r="9" fill="#fdf6ec" stroke="#d9c7a7" stroke-width="2.5"/>',
+  dish: '<path d="M8 28 Q24 20 40 28 Q38 40 24 40 Q10 40 8 28Z" fill="#f2a65a" stroke="#d9823a" stroke-width="2.5"/><path d="M16 20 Q19 14 16 9 M26 20 Q29 14 26 9" stroke="#c3a6e8" stroke-width="2.5" fill="none" stroke-linecap="round"/>',
+};
+function iconSvg(id) {
+  return `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[id] || ICONS.dish}</svg>`;
+}
+function bagSection(title, items) {
+  if (!items.length) return `<h3>${title}</h3><div class="bagEmpty">まだないよ</div>`;
+  return `<h3>${title}</h3><div class="bagGrid">${items.map((it) =>
+    `<div class="bagItem">${iconSvg(it.icon)}${it.name}<br>×${it.amount}</div>`).join('')}</div>`;
+}
+function renderBag() {
+  const seeds = farm.getSeedInventory().map((s) => ({ icon: 'seed', name: `${s.name}の種`, amount: s.amount ?? s.count ?? s.owned ?? 0 }));
+  const produce = farm.getProduceInventory().map((p) => ({
+    icon: p.cropId || p.id, name: p.name || p.cropName || p.cropId,
+    amount: p.amount ?? p.total ?? Object.values(p.byQuality || p.qualities || {}).reduce((a, b) => a + b, 0),
+  }));
+  const dishesRaw = cooking.getDishInventory();
+  const dishes = (Array.isArray(dishesRaw) ? dishesRaw : Object.entries(dishesRaw).map(([id, amount]) => ({ id, amount })))
+    .filter((d) => (d.amount ?? d.count ?? 0) > 0)
+    .map((d) => ({ icon: 'dish', name: d.name || d.id, amount: d.amount ?? d.count }));
+  const ingRaw = cooking.getIngredientInventory();
+  const ings = (Array.isArray(ingRaw) ? ingRaw : Object.entries(ingRaw).map(([id, amount]) => ({ id, amount })))
+    .filter((d) => (d.amount ?? d.count ?? 0) > 0)
+    .map((d) => ({ icon: d.itemId || d.id, name: d.name || d.itemId || d.id, amount: d.amount ?? d.count }));
+  document.getElementById('bagPanel').innerHTML =
+    `<h2>🎒 持ち物</h2><div class="bagEmpty">タップで閉じる</div>` +
+    bagSection('種', seeds) + bagSection('収穫物', produce) + bagSection('材料', ings) + bagSection('料理・加工品', dishes);
+}
+document.getElementById('bagBtn').addEventListener('click', () => { renderBag(); document.getElementById('bag').classList.add('open'); });
+document.getElementById('bag').addEventListener('click', () => document.getElementById('bag').classList.remove('open'));
