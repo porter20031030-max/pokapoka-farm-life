@@ -434,12 +434,63 @@ export class FarmingSystem {
     const plot = this.getPlot(plotId);
     if (!plot.cropId) return { ...clone(plot), status: plot.soil === "tilled" ? "tilled" : "untilled" };
     const crop = this.getCrop(plot.cropId);
+    const progress = Math.min(1, plot.growth / crop.growthDays);
     return {
       ...clone(plot),
       crop: clone(crop),
       status: plot.growth >= crop.growthDays ? "ready" : "growing",
-      progress: Math.min(1, plot.growth / crop.growthDays)
+      progress
     };
+  }
+
+  /**
+   * 3D/UI側が作物モデルや演出を選ぶための表示用状態を返す。
+   * ここではモデル・画像・アニメーション自体を読み込まない。
+   */
+  getPlotVisualState(plotId) {
+    const plot = this.getPlot(plotId);
+    const wateredToday = plot.wateredOnDay === this.state.day;
+    if (!plot.cropId) {
+      return {
+        plotId: plot.id,
+        plotType: plot.type,
+        soil: plot.soil,
+        cropId: null,
+        stage: plot.soil === "tilled" ? "tilled_soil" : "empty_soil",
+        progress: 0,
+        wateredToday,
+        harvestCount: 0
+      };
+    }
+
+    const crop = this.getCrop(plot.cropId);
+    const progress = Math.min(1, plot.growth / crop.growthDays);
+    const stage = progress >= 1 ? "mature"
+      : progress < 0.25 ? "seedling"
+      : progress < 0.75 ? "growing" : "nearly_mature";
+
+    return {
+      plotId: plot.id,
+      plotType: plot.type,
+      soil: plot.soil,
+      cropId: crop.id,
+      cropName: crop.name,
+      stage,
+      progress,
+      growth: plot.growth,
+      growthDays: crop.growthDays,
+      wateredToday,
+      harvestReady: progress >= 1,
+      harvestCount: plot.harvestCount || 0,
+      maxHarvests: crop.maxHarvests ?? 1,
+      regrowDays: crop.regrowDays ?? null,
+      fertilizerId: plot.fertilizer?.id ?? null,
+      magicBlessed: Boolean(plot.magicBlessing)
+    };
+  }
+
+  getAllPlotVisualStates() {
+    return [...this.state.plots, this.state.paddy].map(plot => this.getPlotVisualState(plot.id));
   }
 }
 
