@@ -4,6 +4,7 @@ import { createFarmingSystem, FarmingError } from './farming-system.js';
 import { createCookingSystem } from './cooking-system.js';
 import { createAnimalSystem } from './animal-system.js';
 import { createProcessingWorkshop } from './processing-workshop.js';
+import { createGameDayCoordinator } from './game-day-coordinator.js';
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -879,14 +880,22 @@ document.querySelectorAll('#actions button').forEach(btn => {
       const seasons = ['spring', 'summer', 'autumn', 'winter'];
       const seasonNames = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
       const nextSeason = st0.day % 28 === 0 ? seasons[(seasons.indexOf(st0.season) + 1) % 4] : st0.season;
-      const { grown, seasonCleared } = farm.advanceDay(nextSeason);
+      let grown = [], seasonCleared = [];
       try {
-        animals.advanceDay(1);
+        const coord = createGameDayCoordinator({ farm, animals, workshop });
+        const r = coord.advanceDay(nextSeason);
+        grown = r.farm.grown || []; seasonCleared = r.farm.seasonCleared || [];
+      } catch {
+        const r = farm.advanceDay(nextSeason);
+        grown = r.grown || []; seasonCleared = r.seasonCleared || [];
+        try { animals.advanceDay(1); workshop.advanceDay(1); } catch {}
+      }
+      try {
         const inv = animals.getProductInventory();
         const req = (Array.isArray(inv) ? inv : Object.entries(inv).map(([productId, amount]) => ({ productId, amount })))
           .filter((x) => x.amount > 0);
         if (req.length) animals.transferProductsToCooking(cooking, req);
-        workshop.advanceDay(1); saveAnimals(); saveCooking(); saveWorkshop();
+        saveAnimals(); saveCooking(); saveWorkshop();
       } catch {}
       refreshPlotVisuals(); saveFarm();
       farmHud(seasonCleared && seasonCleared.length
