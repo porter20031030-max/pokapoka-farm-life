@@ -469,11 +469,11 @@ houseWindow(-1.4, 2.05, -2.14, Math.PI); houseWindow(1.4, 2.05, -2.14, Math.PI);
   lan.position.set(x, 2.55, 2.14); house.add(lan);
 });
 // ポスト
-const mailboxPost = new THREE.Group();
-mailboxPost.add(tbox(.12, .95, .12, woodMat, 0, .48, 0));
-mailboxPost.add(tbox(.72, .5, .5, woodMat, 0, 1.15, 0));
-mailboxPost.add(tbox(.78, .1, .56, metalMat, 0, 1.45, 0));
-mailboxPost.position.set(-1.95, 0, 3.35); house.add(mailboxPost);
+const houseMailbox = new THREE.Group();
+houseMailbox.add(tbox(.12, .95, .12, woodMat, 0, .48, 0));
+houseMailbox.add(tbox(.72, .5, .5, woodMat, 0, 1.15, 0));
+houseMailbox.add(tbox(.78, .1, .56, metalMat, 0, 1.45, 0));
+houseMailbox.position.set(-1.95, 0, 3.35); house.add(houseMailbox);
 house.position.set(0, 0, -14);
 scene.add(house);
 scene.add(label('自宅', 0, 7.1, -14, 0.85));
