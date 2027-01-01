@@ -149,10 +149,10 @@ function lamp(x, z) {
 }
 lamp(-1.6, 12.5); lamp(1.6, 12.5); lamp(-1.6, 4.2); lamp(1.6, -8.6); lamp(-9.5, 4.2); lamp(9.5, 4.2); lamp(-1.6, -11); lamp(-10.5, -8.6); lamp(10.5, -8.6);
 // ポスト
-const post = new THREE.Group();
-post.add(box(0.14, 0.9, 0.14, 0x8a6248, 0, 0.45, 0));
-post.add(box(0.62, 0.5, 0.45, 0xd96a5a, 0, 1.1, 0));
-post.position.set(-3.8, 0, 5.2);
+const mailboxPost = new THREE.Group();
+mailboxPost.add(box(0.14, 0.9, 0.14, 0x8a6248, 0, 0.45, 0));
+mailboxPost.add(box(0.62, 0.5, 0.45, 0xd96a5a, 0, 1.1, 0));
+mailboxPost.position.set(-3.8, 0, 5.2);
 island.add(post);
 
 // --- Waterfall ---
@@ -338,20 +338,145 @@ paddy.position.set(14.2, 0, -5); paddy.rotation.y = Math.PI / 2;
 scene.add(paddy);
 scene.add(label('水田', 14.2, 2.0, -9.6, 0.85));
 
-// --- Small starter house ---
+// --- 自宅（写真参考：赤い瓦屋根・木組み・石壁・ランタン） ---
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const stoneTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#f7efe0'; g.fillRect(0, 0, w, h);
+  const cols = ['#efe2cc', '#f3e8d4', '#e9d8bc', '#f8f1e2'];
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) {
+    g.fillStyle = cols[(x + y) % 4];
+    g.beginPath(); g.roundRect(x * 64 + 3 + (y % 2) * 18 - 9, y * 43 + 3, 58, 37, 10); g.fill();
+    g.strokeStyle = 'rgba(180,155,120,.55)'; g.lineWidth = 2; g.stroke();
+  }
+  for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(160,130,95,${Math.random() * .12})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+}, 2, 1.4);
+const woodTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c47b3a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 46; i++) {
+    g.strokeStyle = `rgba(${120 + Math.random() * 60},${60 + Math.random() * 30},25,${.25 + Math.random() * .3})`;
+    g.lineWidth = 1 + Math.random() * 2.5; g.beginPath();
+    const y = Math.random() * h; g.moveTo(0, y);
+    g.bezierCurveTo(w * .3, y + 6 - Math.random() * 12, w * .7, y - 6 + Math.random() * 12, w, y); g.stroke();
+  }
+}, 1, 1);
+const roofTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c63a2e'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const px = x * 43 + (y % 2) * 21 - 10, py = y * 43;
+    const grad = g.createLinearGradient(px, py, px, py + 48);
+    grad.addColorStop(0, '#e0523f'); grad.addColorStop(.75, '#cf4234'); grad.addColorStop(1, '#a82e24');
+    g.fillStyle = grad; g.beginPath(); g.roundRect(px + 2, py, 39, 48, 12); g.fill();
+    g.strokeStyle = 'rgba(120,25,18,.6)'; g.lineWidth = 2.5; g.stroke();
+    g.fillStyle = 'rgba(255,180,150,.28)'; g.fillRect(px + 7, py + 4, 8, 34);
+  }
+}, 3, 2);
+const doorTex = canvasTex(128, 256, (g, w, h) => {
+  g.fillStyle = '#d85a35'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 30; i++) { g.strokeStyle = `rgba(150,55,25,${.2 + Math.random() * .25})`; g.beginPath(); const x = Math.random() * w; g.moveTo(x, 0); g.lineTo(x + 4 - Math.random() * 8, h); g.stroke(); }
+  g.strokeStyle = 'rgba(140,50,22,.75)'; g.lineWidth = 5;
+  g.strokeRect(14, 108, 100, 56); g.strokeRect(14, 178, 100, 62);
+});
+const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .95 });
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .8 });
+const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: .65 });
+const glassWarm = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffb85c, emissiveIntensity: .75, roughness: .25, metalness: .1 });
+const metalMat = new THREE.MeshStandardMaterial({ color: 0x4a4a52, roughness: .45, metalness: .75 });
+const brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a44a, roughness: .3, metalness: .9 });
+function tbox(w, h, d, material, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m;
+}
 const house = new THREE.Group();
-house.add(box(4.6, 2.7, 3.8, 0xfff3dd, 0, 1.35, 0));
-const roof = new THREE.Mesh(new THREE.ConeGeometry(3.9, 1.9, 4), mat(0xe5989b, { flatShading: true }));
-roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.82);
-roof.position.y = 3.65; roof.castShadow = true;
-house.add(roof);
-house.add(box(0.95, 1.7, 0.12, 0xa9744f, 0, 0.85, 1.96));
-house.add(box(0.85, 0.85, 0.1, 0xbfe3ea, -1.45, 1.65, 1.96));
-house.add(box(0.85, 0.85, 0.1, 0xbfe3ea, 1.45, 1.65, 1.96));
-house.add(box(0.55, 1.1, 0.55, 0xc9a189, 1.5, 4.15, -0.6));
+// 石の基礎と壁
+house.add(tbox(5.5, .42, 4.5, new THREE.MeshStandardMaterial({ color: 0x7a7a82, roughness: .95 }), 0, .21, 0));
+house.add(tbox(5.2, 2.9, 4.2, stoneMat, 0, 1.85, 0));
+// 木組み（柱・梁）
+[[-2.55, 2.05], [2.55, 2.05], [-2.55, -2.05], [2.55, -2.05], [-1.05, 2.12], [1.05, 2.12]].forEach(([x, z]) =>
+  house.add(tbox(.3, 3, .3, woodMat, x, 1.9, z)));
+house.add(tbox(5.4, .32, .3, woodMat, 0, 3.35, 2.08));
+house.add(tbox(5.4, .3, .3, woodMat, 0, .62, 2.08));
+house.add(tbox(.3, .32, 4.4, woodMat, -2.58, 3.35, 0));
+house.add(tbox(.3, .32, 4.4, woodMat, 2.58, 3.35, 0));
+// 切妻屋根（瓦テクスチャの斜面＋棟）
+const roofShape = new THREE.Shape();
+roofShape.moveTo(-3.15, 0); roofShape.lineTo(3.15, 0); roofShape.lineTo(0, 2.35); roofShape.closePath();
+const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 5.1, bevelEnabled: false });
+const mainRoof = new THREE.Mesh(roofGeo, roofMat);
+mainRoof.position.set(0, 3.45, -2.55); mainRoof.castShadow = true; mainRoof.receiveShadow = true;
+house.add(mainRoof);
+// 前面の三角破風（石壁＋木組み）
+const gableShape = new THREE.Shape();
+gableShape.moveTo(-2.6, 0); gableShape.lineTo(2.6, 0); gableShape.lineTo(0, 1.95); gableShape.closePath();
+const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(gableShape, { depth: .18, bevelEnabled: false }), stoneMat);
+gable.position.set(0, 3.42, 2.02); gable.castShadow = true; house.add(gable);
+[[-1.7, 4.05, .62], [1.7, 4.05, -.62], [0, 4.7, 0]].forEach(([x, y, rz]) => {
+  const beam = tbox(.18, 1.5, .22, woodMat, x, y, 2.24); beam.rotation.z = rz; house.add(beam);
+});
+// 煙突（石・金属の縁）
+house.add(tbox(.85, 1.7, .85, new THREE.MeshStandardMaterial({ color: 0x5c5c64, roughness: .95 }), 1.75, 5.35, -.7));
+house.add(tbox(1, .18, 1, metalMat, 1.75, 6.25, -.7));
+house.add(tbox(.62, .1, .62, new THREE.MeshStandardMaterial({ color: 0x2c2c32, roughness: 1 }), 1.75, 6.36, -.7));
+// アーチ玄関ドア（木目＋ガラス窓＋真鍮ノブ）
+const doorShape = new THREE.Shape();
+doorShape.moveTo(-.62, 0); doorShape.lineTo(-.62, 1.55);
+doorShape.absarc(0, 1.55, .62, Math.PI, 0, true);
+doorShape.lineTo(.62, 0); doorShape.closePath();
+const doorFrame = new THREE.Mesh(new THREE.ExtrudeGeometry(doorShape, { depth: .16, bevelEnabled: false }), woodMat);
+doorFrame.scale.set(1.22, 1.1, 1); doorFrame.position.set(0, .38, 2.1); house.add(doorFrame);
+const door = new THREE.Mesh(new THREE.ExtrudeGeometry(doorShape, { depth: .14, bevelEnabled: false }),
+  new THREE.MeshStandardMaterial({ map: doorTex, roughness: .7 }));
+door.position.set(0, .42, 2.2); door.castShadow = true; house.add(door);
+[[-.28, 1.95], [.28, 1.95], [-.28, 1.55], [.28, 1.55]].forEach(([x, y]) =>
+  house.add(tbox(.42, .34, .06, glassWarm, x, y, 2.36)));
+const knob = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), brassMat);
+knob.position.set(-.42, 1.25, 2.42); house.add(knob);
+house.add(tbox(2.1, .24, .9, new THREE.MeshStandardMaterial({ color: 0x6e6e76, roughness: .95 }), 0, .3, 2.75));
+house.add(tbox(2.4, .16, 1.15, new THREE.MeshStandardMaterial({ color: 0x83838c, roughness: .95 }), 0, .1, 2.9));
+// 窓（木枠＋暖かいガラス＋十字桟）
+function houseWindow(x, y, z, ry = 0, s = 1) {
+  const win = new THREE.Group();
+  win.add(tbox(1.05 * s, 1.15 * s, .14, woodMat, 0, 0, 0));
+  win.add(tbox(.85 * s, .95 * s, .08, glassWarm, 0, 0, .06));
+  win.add(tbox(.09 * s, .95 * s, .1, woodMat, 0, 0, .08));
+  win.add(tbox(.85 * s, .09 * s, .1, woodMat, 0, 0, .08));
+  win.add(tbox(1.25 * s, .14 * s, .3, woodMat, 0, -.64 * s, .06));
+  win.position.set(x, y, z); win.rotation.y = ry;
+  const glow = new THREE.PointLight(0xffc27a, 2.2, 5.5, 1.6);
+  glow.position.set(0, 0, .7); win.add(glow);
+  house.add(win);
+}
+houseWindow(-1.95, 2.05, 2.14); houseWindow(1.95, 2.05, 2.14);
+houseWindow(0, 4.15, 2.26, 0, .92);
+houseWindow(-2.66, 2.05, 0, -Math.PI / 2); houseWindow(2.66, 2.05, 0, Math.PI / 2);
+houseWindow(-1.4, 2.05, -2.14, Math.PI); houseWindow(1.4, 2.05, -2.14, Math.PI);
+// 玄関ランタン（金属＋暖かい光）
+[-1.35, 1.35].forEach((x) => {
+  const lan = new THREE.Group();
+  lan.add(tbox(.1, .1, .42, metalMat, 0, .28, .18));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(.3, .28, 4), metalMat);
+  cap.rotation.y = Math.PI / 4; cap.position.set(0, .18, .4); cap.castShadow = true; lan.add(cap);
+  lan.add(tbox(.34, .44, .34, glassWarm, 0, -.14, .4));
+  lan.add(tbox(.4, .07, .4, metalMat, 0, -.4, .4));
+  const light = new THREE.PointLight(0xffb85c, 5, 7, 1.7);
+  light.position.set(0, -.1, .65); lan.add(light);
+  lan.position.set(x, 2.55, 2.14); house.add(lan);
+});
+// ポスト
+const mailboxPost = new THREE.Group();
+mailboxPost.add(tbox(.12, .95, .12, woodMat, 0, .48, 0));
+mailboxPost.add(tbox(.72, .5, .5, woodMat, 0, 1.15, 0));
+mailboxPost.add(tbox(.78, .1, .56, metalMat, 0, 1.45, 0));
+mailboxPost.position.set(-1.95, 0, 3.35); house.add(mailboxPost);
 house.position.set(0, 0, -14);
 scene.add(house);
-scene.add(label('自宅', 0, 5.6, -14, 0.85));
+scene.add(label('自宅', 0, 7.1, -14, 0.85));
 
 // --- Well ---
 const well = new THREE.Group();
