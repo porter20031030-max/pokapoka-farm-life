@@ -114,13 +114,15 @@ export function createCookingSystem(options = {}) {
   function getRecipeCatalog() {
     return [...recipes.values()].map(r => ({ id: r.id, name: r.name, category: r.category, machine: r.machine || null, requiresMagicProcessing: Boolean(r.requiresMagicProcessing), unlocked: (!r.machine || Boolean(state.unlockedMachines[r.machine])) && (!r.requiresMagicProcessing || state.magicProcessingLearned), produce: clone(r.produce || []), ingredients: clone(r.ingredients || []), seasonings: clone(r.seasonings || []), output: r.output || 1, effects: clone(r.effects || {}) }));
   }
-  function craft(recipeId, farm) {
-    const r = recipe(recipeId);
-    if (!r) throw new CookingError('UNKNOWN_RECIPE', 'レシピが見つかりません。');
+  function validateRecipeAccess(r) {
     if (r.machine && !state.unlockedMachines[r.machine]) throw new CookingError('MACHINE_LOCKED', 'この加工設備は特別な依頼を達成すると解放されます。');
     if (r.requiresMagicProcessing && !state.magicProcessingLearned) throw new CookingError('MAGIC_PROCESSING_NOT_LEARNED', '闇系の魔法使いから魔法加工術を習う必要があります。');
+  }
+  function consumeRecipeMaterials(recipeId, farm) {
+    const r = recipe(recipeId);
+    if (!r) throw new CookingError('UNKNOWN_RECIPE', 'レシピが見つかりません。');
+    validateRecipeAccess(r);
     const produce = r.produce || [], ingredients = r.ingredients || [], seasonings = r.seasonings || [];
-    // 料理側在庫を先に検証。農業APIが成功するまで料理側材料は減らさない。
     for (const req of ingredients) {
       if (!validAmount(req.amount) || typeof req.itemId !== 'string') throw new CookingError('INVALID_RECIPE', 'レシピの材料指定が正しくありません。');
       if ((state.pantry[req.itemId] || 0) < req.amount) throw new CookingError('NOT_ENOUGH_INGREDIENTS', `${req.itemId} が足りません。`);
@@ -131,16 +133,22 @@ export function createCookingSystem(options = {}) {
     }
     for (const req of produce) if (!validAmount(req.amount) || typeof req.cropId !== 'string') throw new CookingError('INVALID_RECIPE', 'レシピの作物指定が正しくありません。');
     if (produce.length && (!farm || typeof farm.consumeProduce !== 'function')) throw new CookingError('FARM_REQUIRED', '作物材料を使うには農業システムとの接続が必要です。');
-    if (produce.length) {
-      try { farm.consumeProduce(clone(produce)); }
-      catch (error) { throw new CookingError(error.code || 'FARM_INGREDIENT_ERROR', error.message || '作物材料を消費できませんでした。'); }
-    }
+    if (produce.length) { try { farm.consumeProduce(clone(produce)); } catch (error) { throw new CookingError(error.code || 'FARM_INGREDIENT_ERROR', error.message || '作物材料を消費できませんでした。'); } }
     for (const req of ingredients) state.pantry[req.itemId] -= req.amount;
     for (const req of seasonings) state.seasonings[req.itemId] -= req.amount;
-    const output = r.output || 1;
-    state.dishes[recipeId] = (state.dishes[recipeId] || 0) + output;
-    log('crafted', { recipeId, output });
-    return { recipeId, output, dishes: getDishInventory() };
+    log('recipe_materials_reserved', { recipeId });
+    return { recipeId, output: r.output || 1 };
+  }
+  function addCraftedOutput(recipeId, amount) {
+    if (!recipe(recipeId) || !validAmount(amount)) throw new CookingError('INVALID_OUTPUT', '完成品の指定が正しくありません。');
+    state.dishes[recipeId] = (state.dishes[recipeId] || 0) + amount;
+    log('crafted_output_added', { recipeId, amount });
+    return getDishInventory();
+  }
+  function craft(recipeId, farm) {
+    const reserved = consumeRecipeMaterials(recipeId, farm);
+    addCraftedOutput(recipeId, reserved.output);
+    return { recipeId, output: reserved.output, dishes: getDishInventory() };
   }
   function useDish(recipeId, amount = 1) {
     if (!validAmount(amount) || (state.dishes[recipeId] || 0) < amount) throw new CookingError('NOT_ENOUGH_DISHES', '料理の在庫が足りません。');
@@ -170,5 +178,5 @@ export function createCookingSystem(options = {}) {
     state.log = Array.isArray(save.state.log) ? clone(save.state.log) : [];
     return getState();
   }
-  return { addIngredients, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getProcessingMachineCatalog, completeSpecialQuest, learnMagicProcessing, getRecipeCatalog, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
+  return { addIngredients, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getProcessingMachineCatalog, completeSpecialQuest, learnMagicProcessing, getRecipeCatalog, consumeRecipeMaterials, addCraftedOutput, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
 }

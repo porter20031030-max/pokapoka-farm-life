@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createFarmingSystem, FarmingError } from './farming-system.js';
 import { createCookingSystem } from './cooking-system.js';
 import { createAnimalSystem } from './animal-system.js';
+import { createProcessingWorkshop } from './processing-workshop.js';
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -245,6 +246,11 @@ try { const cs = JSON.parse(localStorage.getItem(COOK_SAVE_KEY) || 'null'); if (
 const ANIMAL_SAVE_KEY = 'pokapoka-animals-v1';
 const animals = createAnimalSystem();
 try { const as = JSON.parse(localStorage.getItem(ANIMAL_SAVE_KEY) || 'null'); if (as) animals.loadState(as); } catch {}
+const WORKSHOP_SAVE_KEY = 'pokapoka-workshop-v1';
+const workshop = createProcessingWorkshop();
+workshop.setWorkshopBuilt(true);
+try { const ws = JSON.parse(localStorage.getItem(WORKSHOP_SAVE_KEY) || 'null'); if (ws) workshop.loadState(ws); } catch {}
+function saveWorkshop() { try { localStorage.setItem(WORKSHOP_SAVE_KEY, JSON.stringify(workshop.getStateForSave())); } catch {} }
 function saveAnimals() { try { localStorage.setItem(ANIMAL_SAVE_KEY, JSON.stringify(animals.getStateForSave())); } catch {} }
 function saveCooking() { try { localStorage.setItem(COOK_SAVE_KEY, JSON.stringify(cooking.getStateForSave())); } catch {} }
 function saveFarm() {
@@ -585,7 +591,7 @@ document.querySelectorAll('#actions button').forEach(btn => {
         const req = (Array.isArray(inv) ? inv : Object.entries(inv).map(([productId, amount]) => ({ productId, amount })))
           .filter((x) => x.amount > 0);
         if (req.length) animals.transferProductsToCooking(cooking, req);
-        saveAnimals(); saveCooking();
+        workshop.advanceDay(1); saveAnimals(); saveCooking(); saveWorkshop();
       } catch {}
       refreshPlotVisuals(); saveFarm();
       farmHud(seasonCleared && seasonCleared.length
