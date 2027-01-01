@@ -507,7 +507,9 @@ export class FarmingSystem {
   }
 
   ship(cropId, amount, quality = "normal") {
-    const crop = this.getCrop(cropId);
+    // 通常作物と温室の魔法作物を同じ出荷箱で扱う。IDは両カタログで一意にする。
+    const crop = this.crops[cropId] || (this.magicCrops[cropId] ? this.getMagicCrop(cropId) : null);
+    if (!crop) throw new FarmingError("CROP_NOT_FOUND", "出荷する作物データが見つかりません。");
     const stock = this.state.inventory.produce[cropId] || 0;
     const qualityStock = this.state.inventory.produceByQuality[cropId]?.[quality] || 0;
     if (!Number.isInteger(amount) || amount < 1 || amount > stock || amount > qualityStock) {
@@ -519,10 +521,64 @@ export class FarmingSystem {
     const unitPrice = Math.round(crop.sellPrice * (tier?.priceMultiplier ?? 1));
     const revenue = unitPrice * amount;
     this.state.inventory.money += revenue;
-    const shipment = { cropId, name: crop.name, amount, quality, unitPrice, revenue, day: this.state.day };
+    const shipment = { cropId, name: crop.name, amount, quality, unitPrice, revenue, day: this.state.day, magicCrop: Boolean(this.magicCrops[cropId]) };
     this.state.shippingBin.push(shipment);
     this.addLog("ship", shipment);
     return { shipment, state: this.getState() };
+  }
+
+  /** 収穫物一覧。料理・加工側はこの一覧で在庫を表示し、consumeProduceで材料を確保する。 */
+  getProduceInventory() {
+    const rows = [];
+    for (const [cropId, qualities] of Object.entries(this.state.inventory.produceByQuality || {})) {
+      const crop = this.crops[cropId] || this.magicCrops[cropId];
+      for (const [quality, amount] of Object.entries(qualities || {})) {
+        if (amount > 0) rows.push({ cropId, name: crop?.name || cropId, amount, quality, magicCrop: Boolean(this.magicCrops[cropId]) });
+      }
+    }
+    return rows.sort((a, b) => a.name.localeCompare(b.name, "ja") || a.quality.localeCompare(b.quality));
+  }
+
+  /** 料理・加工の材料消費用。全材料を検証してから一括消費し、途中失敗を防ぐ。 */
+  consumeProduce(requirements) {
+    if (!Array.isArray(requirements) || requirements.length === 0) throw new FarmingError("INVALID_REQUIREMENTS", "材料指定が正しくありません。");
+    const normalized = requirements.map(item => ({ cropId: item.cropId, amount: item.amount, quality: item.quality || null }));
+    const totals = new Map();
+    const qualityTotals = new Map();
+    for (const item of normalized) {
+      if (typeof item.cropId !== "string" || !Number.isInteger(item.amount) || item.amount < 1) throw new FarmingError("INVALID_REQUIREMENTS", "材料指定が正しくありません。");
+      totals.set(item.cropId, (totals.get(item.cropId) || 0) + item.amount);
+      if (item.quality) {
+        const key = `${item.cropId}\u0000${item.quality}`;
+        qualityTotals.set(key, (qualityTotals.get(key) || 0) + item.amount);
+      }
+    }
+    // 同一作物の重複指定も合算してから検証し、在庫の二重消費を防ぐ。
+    for (const [cropId, amount] of totals) {
+      if ((this.state.inventory.produce[cropId] || 0) < amount) throw new FarmingError("NOT_ENOUGH_PRODUCE", `${cropId} の材料が足りません。`);
+    }
+    for (const [key, amount] of qualityTotals) {
+      const [cropId, quality] = key.split("\u0000");
+      if ((this.state.inventory.produceByQuality[cropId]?.[quality] || 0) < amount) throw new FarmingError("NOT_ENOUGH_PRODUCE", `${cropId} の指定品質の材料が足りません。`);
+    }
+    // 品質指定分を先に確保し、品質指定なしの分は残りから消費する。
+    for (const item of normalized.filter(entry => entry.quality)) {
+      this.state.inventory.produceByQuality[item.cropId][item.quality] -= item.amount;
+      this.state.inventory.produce[item.cropId] -= item.amount;
+    }
+    for (const item of normalized.filter(entry => !entry.quality)) {
+      let remaining = item.amount;
+      const qualities = this.state.inventory.produceByQuality[item.cropId] || {};
+      for (const key of Object.keys(qualities)) {
+        const used = Math.min(remaining, qualities[key]);
+        qualities[key] -= used;
+        remaining -= used;
+        if (!remaining) break;
+      }
+      this.state.inventory.produce[item.cropId] -= item.amount;
+    }
+    this.addLog("produce_consumed", { requirements: normalized });
+    return { consumed: normalized, inventory: this.getProduceInventory(), state: this.getState() };
   }
 
   /**
@@ -626,11 +682,16 @@ export class FarmingSystem {
     if (plot.type !== "magic_greenhouse" || !plot.cropId) throw new FarmingError("NO_MAGIC_CROP", "収穫できる魔法作物がありません。");
     const crop = this.getMagicCrop(plot.cropId);
     if (plot.growth < crop.growthDays) throw new FarmingError("NOT_MATURE", "魔法作物はまだ育ちきっていません。");
-    const amount = Math.max(1, Math.floor(crop.yield ?? 1));
-    const item = { cropId: crop.id, name: crop.name, amount, quality: "normal", qualityScore: 0, unitPrice: crop.sellPrice, harvestedOnDay: this.state.day, magicCrop: true };
+    const fertilizer = plot.fertilizer || {};
+    const magic = plot.magicBlessing || {};
+    const amount = Math.max(1, Math.floor((crop.yield ?? 1) + (fertilizer.yieldBonus || 0) + (magic.yieldBonus || 0)));
+    const qualityScore = (crop.baseQuality || 0) + (fertilizer.qualityBonus || 0) + (magic.qualityBonus || 0);
+    const tier = [...this.qualityTiers].sort((a, b) => b.minScore - a.minScore)
+      .find(candidate => qualityScore >= candidate.minScore) || this.qualityTiers[0];
+    const item = { cropId: crop.id, name: crop.name, amount, quality: tier.id, qualityScore, unitPrice: Math.round(crop.sellPrice * tier.priceMultiplier), harvestedOnDay: this.state.day, magicCrop: true };
     this.state.inventory.produce[crop.id] = (this.state.inventory.produce[crop.id] || 0) + amount;
     this.state.inventory.produceByQuality[crop.id] ||= {};
-    this.state.inventory.produceByQuality[crop.id].normal = (this.state.inventory.produceByQuality[crop.id].normal || 0) + amount;
+    this.state.inventory.produceByQuality[crop.id][tier.id] = (this.state.inventory.produceByQuality[crop.id][tier.id] || 0) + amount;
     Object.assign(plot, { soil: "tilled", cropId: null, growth: 0, wateredOnDay: null, plantedOnDay: null, harvestCount: 0, fertilizer: null, magicBlessing: null });
     this.addLog("magic_crop_harvest", { plotId, item });
     return { item, state: this.getState(), regrowing: false, harvestCount: 1 };
