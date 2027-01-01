@@ -5,7 +5,7 @@ import { createCookingSystem } from './cooking-system.js';
 import { createAnimalSystem } from './animal-system.js';
 import { createProcessingWorkshop } from './processing-workshop.js';
 import { createGameDayCoordinator } from './game-day-coordinator.js';
-import { createWorld } from './farm3d-world.js?v=50'; // 景色（地形・建物・作物の見た目・光・季節）
+import { createWorld } from './farm3d-world.js?v=52'; // 景色（地形・建物・作物の見た目・光・季節）
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -21,16 +21,15 @@ async function loadPackedGltf(url) {
   return new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(), '');
 }
 
-// --- 景色をつくる（家のGLBが読めなくても続行する） ---
+// --- 景色をつくる ---
 const loadingEl = document.getElementById('loading');
-loadingEl.textContent = '家を読み込んでいます…';
-const houseGltf = await Promise.race([
-  loadPackedGltf('./assets/house.glb.gz.b64'),
-  new Promise((_, reject) => setTimeout(() => reject(new Error('house timeout')), 20000)),
-]).catch(() => null);
-loadingEl.textContent = '牧場を作っています…';
-houseGltf?.scene.updateMatrixWorld(true);
-const world = await createWorld({ container: app, houseGltf }).catch((e) => {
+// URLに ?q=low（軽い）か ?q=high（きれい）を付けると画質を固定できる
+const heroLoad = loadPackedGltf('./assets/witch-doll-light.glb.gz.b64'); // 景色を作るあいだに先に読み込む
+heroLoad.catch(() => {});
+const world = await createWorld({
+  container: app, quality: new URLSearchParams(location.search).get('q'),
+  onProgress: (p) => { loadingEl.textContent = `牧場を準備しています… ${Math.round(p * 100)}%`; }
+}).catch((e) => {
   loadingEl.textContent = 'この端末では3Dを表示できませんでした'; throw e;
 });
 const { renderer, scene, camera, plots, fieldGroup } = world;
@@ -143,7 +142,6 @@ hero.add(placeholder);
 // witch-doll 軽量版。GitHub連携がテキスト書き込み専用のため、
 // モデルは gzip+base64 テキスト（assets/witch-doll-light.glb.gz.b64）として置き、
 // ブラウザ側で元のGLBバイナリへ復元して読み込む。見た目は原本のまま。
-const loadHeroModel = () => loadPackedGltf('./assets/witch-doll-light.glb.gz.b64');
 
 function playOnly(name, loopOnce = false) {
   const action = heroActions[name];
@@ -329,7 +327,7 @@ document.querySelectorAll('#actions button').forEach(btn => {
   });
 });
 
-loadHeroModel().catch((e) => { statusEl.textContent = '主人公を読み込めなかったよ（仮の姿で遊べるよ）'; throw e; }).then(gltf => {
+heroLoad.then(gltf => {
     const model = gltf.scene;
     // このGLBはY軸が上で、そのまま立っている（回転を足すと寝てしまう）
     model.updateMatrixWorld(true);
@@ -404,10 +402,13 @@ function setHeroTargetFromScreen(clientX, clientY) {
   const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hit = new THREE.Vector3();
+  const indoors = world.insideHouse(hero.position);
+  groundPlane.constant = indoors ? -0.62 : 0; // 家の中では床の高さで指の位置をみる
   if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
+  const houseGoal = world.houseHit(raycaster.ray); // 家をタップしたら中へ
   // 畑をタップしたら、そばまで歩いて水やり／収穫する
   const plotHits = raycaster.intersectObjects(fieldGroup.children, true);
-  const rec = plotHits.length ? plotHits[0].object.userData.plot : null;
+  const rec = !houseGoal && plotHits.length ? plotHits[0].object.userData.plot : null;
   if (sitting) setSitting(false);
   stopOneShot();
   if (currentAdditive) { currentAdditive.stop(); currentAdditive = null; }
@@ -418,7 +419,7 @@ function setHeroTargetFromScreen(clientX, clientY) {
     pendingPlotAction = { type, plot: rec };
     statusEl.textContent = { harvest: '収穫しに行くよ', water: '水やりしに行くよ', plant: '種をまきに行くよ', till: '耕しに行くよ' }[type];
   } else {
-    heroTarget.set(hit.x, 0, hit.z);
+    heroTarget.set(houseGoal ? houseGoal[0] : hit.x, 0, houseGoal ? houseGoal[1] : hit.z);
     pendingPlotAction = null;
   }
   heroWay = world.route(hero.position, heroTarget.x, heroTarget.z);
@@ -430,7 +431,8 @@ function setHeroTargetFromScreen(clientX, clientY) {
   camFollow = true;
   heroSpeedNow = d > 7 ? RUN_SPEED : HERO_SPEED;
   heroState = heroSpeedNow > HERO_SPEED ? 'run' : 'walk';
-  if (!rec) statusEl.textContent = heroState === 'run' ? '走って行くよ' : '歩いて行くよ';
+  if (houseGoal) statusEl.textContent = 'おうちに入るよ';
+  else if (!rec) statusEl.textContent = heroState === 'run' ? '走って行くよ' : '歩いて行くよ';
   heroMoving = true;
 }
 
@@ -460,6 +462,7 @@ el.addEventListener('pointermove', e => {
   if (pointers.size === 1) {
     if (downInfo && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 7) downInfo.moved = true;
     if (downInfo && downInfo.moved) {
+      camGoal = null;
       azimuth -= dx * 0.0055;
       polar -= dy * 0.004;
       applyCamera();
@@ -467,7 +470,7 @@ el.addEventListener('pointermove', e => {
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const pinch = Math.hypot(a.x - b.x, a.y - b.y);
-    if (lastPinch > 0) { distance *= lastPinch / pinch; applyCamera(); }
+    if (lastPinch > 0) { camGoal = null; distance *= lastPinch / pinch; applyCamera(); }
     lastPinch = pinch;
   }
 });
@@ -484,10 +487,13 @@ el.addEventListener('wheel', e => { e.preventDefault(); distance *= e.deltaY > 0
 // --- Animation loop ---
 const clock = { last: performance.now(), getDelta() { const n = performance.now(), d = (n - this.last) / 1000; this.last = n; return d; } };
 let elapsed = 0;
+let wasIndoors = false, outdoorView = null, camGoal = null;
 function animate() {
-  requestAnimationFrame(animate);
-  if (document.hidden) { clock.getDelta(); return; }
-  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.1);
+  // とても遅い環境では描画の合間に休みを入れ、ほかの処理（画面の撮影など）が進むようにする
+  if (world.low || raw > 0.25) setTimeout(() => requestAnimationFrame(animate), world.low ? 120 : 60);
+  else requestAnimationFrame(animate);
+  if (document.hidden) return;
   elapsed += dt;
 
   // hero movement
@@ -528,7 +534,22 @@ function animate() {
     actionT += dt;
     if (heroState !== 'magic' && actionT >= actionDur) finishFarmAction();
   }
-  if (camFollow) { // 主人公をなめらかに追う
+  // 家に入ったら部屋全体が見える位置へ、出たら元の見え方へカメラを寄せる
+  const indoors = world.insideHouse(hero.position);
+  if (indoors !== wasIndoors) {
+    wasIndoors = indoors;
+    if (indoors) { outdoorView = { azimuth, polar, distance: Math.max(distance, 14) }; camGoal = { azimuth: 0.22, polar: 0.66, distance: innerWidth > innerHeight ? 11 : 14.5 }; statusEl.textContent = 'ただいま。おうちの中だよ'; }
+    else { camGoal = outdoorView; statusEl.textContent = 'いってきます'; }
+  }
+  if (camGoal) {
+    const k = 1 - Math.exp(-dt * 2.6);
+    azimuth += Math.atan2(Math.sin(camGoal.azimuth - azimuth), Math.cos(camGoal.azimuth - azimuth)) * k; polar += (camGoal.polar - polar) * k; distance += (camGoal.distance - distance) * k;
+    if (Math.abs(camGoal.distance - distance) < 0.05) camGoal = null;
+  }
+  if (indoors) {
+    const k = 1 - Math.exp(-dt * 2.6);
+    camTarget.x += (0 - camTarget.x) * k; camTarget.y += (1.1 - camTarget.y) * k; camTarget.z += (-14.2 - camTarget.z) * k;
+  } else if (camFollow) { // 主人公をなめらかに追う
     const k = 1 - Math.exp(-dt * 2.2);
     camTarget.x += (hero.position.x - camTarget.x) * k; camTarget.z += (hero.position.z - camTarget.z) * k;
     camTarget.y += (hero.position.y + 1 - camTarget.y) * k;
@@ -538,7 +559,6 @@ function animate() {
   world.render();
 }
 loadingEl.classList.add('off');
-statusEl.textContent = '地面か畑をタップしてね';
 animate();
 
 // --- 魔法・水・収穫の粒 ---
