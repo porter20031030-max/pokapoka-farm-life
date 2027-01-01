@@ -49,7 +49,8 @@ export const FARMING_RULES = Object.freeze({
   normalPlotCount: 12,
   waterOncePerPlotPerDay: true,
   growthRequiresDailyWater: true,
-  restoreStaminaAtDayStart: true
+  restoreStaminaAtDayStart: true,
+  animalFeedPrice: 10 // 仮価格。正式な価格バランスは後から調整可能
 });
 
 export const DEFAULT_FERTILIZERS = Object.freeze({
@@ -141,7 +142,7 @@ export class FarmingSystem {
       day: options.day ?? 1,
       season: options.season ?? "spring",
       stamina: this.rules.initialStamina,
-      inventory: { seeds: {}, fertilizers: {}, crops: {}, produce: {}, produceByQuality: {}, money: options.money ?? 500 },
+      inventory: { seeds: {}, fertilizers: {}, crops: {}, produce: {}, produceByQuality: {}, animalFeed: 0, money: options.money ?? 500 },
       plots: Array.from({ length: count }, (_, i) => ({
         id: `plot_${i + 1}`,
         type: "normal",
@@ -181,6 +182,7 @@ export class FarmingSystem {
     this.state.inventory.seeds ||= {};
     this.state.inventory.fertilizers ||= {};
     this.state.inventory.crops ||= {};
+    this.state.inventory.animalFeed ??= 0;
     for (const plot of [...(this.state.plots || []), ...(this.state.paddy ? [this.state.paddy] : [])]) {
       plot.harvestCount ??= 0;
       plot.magicBlessing ??= null;
@@ -249,6 +251,27 @@ export class FarmingSystem {
     if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "個数が正しくありません。");
     this.state.inventory.seeds[cropId] = (this.state.inventory.seeds[cropId] || 0) + amount;
     return this.getState();
+  }
+
+  getAnimalFeedCatalog() { return { id: "animal_feed", name: "動物の餌", price: this.rules.animalFeedPrice ?? 10, owned: this.state.inventory.animalFeed || 0, source: "seed_order_box" }; }
+
+  buyAnimalFeed(amount = 1) {
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "餌の個数が正しくありません。");
+    const price = this.rules.animalFeedPrice ?? 10;
+    const total = price * amount;
+    if (this.state.inventory.money < total) throw new FarmingError("NOT_ENOUGH_MONEY", "お金が足りません。");
+    this.state.inventory.money -= total;
+    this.state.inventory.animalFeed = (this.state.inventory.animalFeed || 0) + amount;
+    this.addLog("animal_feed_purchase", { amount, total, source: "seed_order_box" });
+    return this.getAnimalFeedCatalog();
+  }
+
+  consumeAnimalFeed(amount = 1) {
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmingError("INVALID_AMOUNT", "餌の個数が正しくありません。");
+    if ((this.state.inventory.animalFeed || 0) < amount) throw new FarmingError("NOT_ENOUGH_ANIMAL_FEED", "動物の餌が足りません。");
+    this.state.inventory.animalFeed -= amount;
+    this.addLog("animal_feed_loaded", { amount });
+    return this.getAnimalFeedCatalog();
   }
 
   buySeeds(cropId, amount = 1) {
@@ -603,6 +626,14 @@ export class FarmingSystem {
           ? Math.floor(this.state.inventory.money / crop.seedPrice)
           : null
       }))
+      .concat([{
+        id: "animal_feed", name: "動物の餌", season: null, plotType: "supply",
+        growthDays: null, seedPrice: this.rules.animalFeedPrice ?? 10, sellPrice: null,
+        owned: this.state.inventory.animalFeed || 0,
+        affordable: this.state.inventory.money >= (this.rules.animalFeedPrice ?? 10),
+        maxAffordable: Math.floor(this.state.inventory.money / (this.rules.animalFeedPrice ?? 10)),
+        itemType: "animal_feed", purchaseMethod: "buyAnimalFeed"
+      }])
       .sort((a, b) => a.name.localeCompare(b.name, "ja"));
   }
 
@@ -843,6 +874,7 @@ export class FarmingSystem {
       stamina: this.state.stamina,
       maxStamina: this.rules.initialStamina,
       money: this.state.inventory.money,
+      animalFeed: this.state.inventory.animalFeed || 0,
       plantedCount: planted.length,
       emptyCount: visuals.length - planted.length,
       harvestReadyCount: ready.length,
