@@ -85,28 +85,77 @@ function label(text, x, y, z, scale = 1) {
 const island = new THREE.Group();
 scene.add(island);
 const ISLAND_R = 17;
-function roundedRectShape(w, d, r) {
-  const s = new THREE.Shape(), x = -w / 2, y = -d / 2;
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
-  s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
-  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
-  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+function wavyShape(w, d, seed) {
+  // 写真のような波打つ輪郭（四角にしない）
+  const pts = [];
+  const N = 56;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * Math.PI * 2;
+    const wave = 1 + Math.sin(a * 3 + seed) * .045 + Math.sin(a * 5 + seed * 2) * .035 + Math.sin(a * 8 + seed) * .02;
+    // 角丸四角寄りの楕円に波を足す
+    const cx = Math.cos(a), sz = Math.sin(a);
+    const px = Math.sign(cx) * Math.pow(Math.abs(cx), .62) * w / 2 * wave;
+    const pz = Math.sign(sz) * Math.pow(Math.abs(sz), .62) * d / 2 * wave;
+    pts.push(new THREE.Vector2(px, pz));
+  }
+  const s = new THREE.Shape();
+  s.moveTo(pts[0].x, pts[0].y);
+  for (let i = 0; i < N; i++) {
+    const p0 = pts[i], p1 = pts[(i + 1) % N];
+    s.quadraticCurveTo(p0.x, p0.y, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
+  }
+  s.closePath();
   return s;
 }
-function islandLayer(w, d, r, depth, color, y) {
-  const geo = new THREE.ExtrudeGeometry(roundedRectShape(w, d, r), { depth, bevelEnabled: false });
+function groundTex(base, speck, n = 2600) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = speck[i % speck.length];
+    g.globalAlpha = .25 + Math.random() * .5;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 1 + Math.random() * 3);
+  }
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 6);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const grassMat = new THREE.MeshStandardMaterial({ map: groundTex('#8fce62', ['#7fbf6a', '#a8dc82', '#6db35e', '#b5e39a']), roughness: 1 });
+const rockMat = new THREE.MeshStandardMaterial({ map: groundTex('#b08a68', ['#9c7856', '#c29b76', '#8a684c', '#cbb08c'], 1600), roughness: 1, flatShading: true });
+const rockMat2 = new THREE.MeshStandardMaterial({ map: groundTex('#a37c5c', ['#8f6a4c', '#b58f6a', '#7d5c40'], 1600), roughness: 1, flatShading: true });
+function islandLayer(w, d, depth, material, y, seed = 1) {
+  const geo = new THREE.ExtrudeGeometry(wavyShape(w, d, seed), { depth, bevelEnabled: true, bevelThickness: .35, bevelSize: .4, bevelSegments: 2, curveSegments: 6 });
   geo.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(geo, mat(color, { flatShading: true }));
-  m.position.y = y; m.receiveShadow = true;
+  const m = new THREE.Mesh(geo, material);
+  m.position.y = y; m.receiveShadow = true; m.castShadow = true;
   island.add(m);
   return m;
 }
-islandLayer(49, 37, 7, 1.2, 0x9fd08a, -1.2);          // 草地
-islandLayer(48, 36, 6.6, 2.6, 0xb08a68, -3.8);    // 崖 上段
-islandLayer(44, 32.4, 6, 3.2, 0xa37c5c, -7);          // 崖 中段
-islandLayer(36, 26, 5.2, 3.4, 0xbd9773, -10.4);     // 崖 下段
-islandLayer(24, 17, 4.4, 3.6, 0xa37c5c, -14);         // 島の底
+islandLayer(50, 38, 1.1, grassMat, -1.1, 1.3);        // 草地（波打つ縁）
+islandLayer(48.6, 36.6, 2.6, rockMat, -3.7, 2.1);     // 崖 上段
+islandLayer(44.5, 32.8, 3.2, rockMat2, -6.9, 3.4);    // 崖 中段
+islandLayer(36.5, 26.5, 3.4, rockMat, -10.3, 4.2);    // 崖 下段
+islandLayer(24.5, 17.5, 3.8, rockMat2, -14.1, 5.0);   // 島の底
+// 縁の草むら・花・茂み
+const bushCols = [0x6db35e, 0x7fbf6a, 0x5d9c4e];
+for (let i = 0; i < 70; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const cx = Math.cos(a), sz = Math.sin(a);
+  const wave = 1 + Math.sin(a * 3 + 1.3) * .045 + Math.sin(a * 5 + 2.6) * .035;
+  const x = Math.sign(cx) * Math.pow(Math.abs(cx), .62) * 24.2 * wave;
+  const z = Math.sign(sz) * Math.pow(Math.abs(sz), .62) * 18.2 * wave;
+  if (Math.abs(x) < 3 && z > 14) continue; // 階段前は空ける
+  const s = .5 + Math.random() * .8;
+  const bush = ball(s, bushCols[i % 3], x, s * .55, z, { flatShading: true });
+  bush.scale.y = .75; island.add(bush);
+  if (i % 3 === 0) {
+    const fc = [0xf6c6d9, 0xffffff, 0xc3a6e8, 0xf9dc8a][i % 4];
+    island.add(ball(.13, fc, x + .3, s * 1.05, z + .2));
+    island.add(ball(.11, fc, x - .35, s * .95, z - .15));
+  }
+}
 // 石畳の道（十字＋横道）
 const pathMat = { roughness: 1 };
 island.add(box(1.7, 0.06, 27.5, 0xe8d9b8, 0, 0.03, 3.9, pathMat));
