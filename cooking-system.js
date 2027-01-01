@@ -10,8 +10,27 @@ const DEFAULT_RECIPES = [
   { id: 'sweet_potato_roast', name: '焼きいも', category: '料理', produce: [{ cropId: 'sweet_potato', amount: 2 }], ingredients: [], effects: { stamina: 20 }, output: 1 },
   { id: 'spinach_omelet', name: 'ほうれん草オムレツ', category: '料理', produce: [{ cropId: 'spinach', amount: 1 }], ingredients: [{ itemId: 'egg', amount: 2 }], effects: { stamina: 26 }, output: 1 },
   { id: 'rice_ball', name: 'おにぎり', category: '料理', produce: [{ cropId: 'rice', amount: 2 }], ingredients: [], effects: { stamina: 16 }, output: 1 },
-  { id: 'milk_cheese', name: 'チーズ', category: '加工品', produce: [], ingredients: [{ itemId: 'milk', amount: 2 }], effects: { stamina: 14 }, output: 1 }
+  { id: 'milk_cheese', name: 'チーズ', category: '加工品', machine: 'milk_processor', produce: [], ingredients: [{ itemId: 'milk', amount: 2 }], effects: { stamina: 14 }, output: 1 },
+  { id: 'mayonnaise', name: 'マヨネーズ', category: '加工品', machine: 'egg_processor', produce: [], ingredients: [{ itemId: 'egg', amount: 2 }], output: 1 },
+  { id: 'butter', name: 'バター', category: '加工品', machine: 'milk_processor', produce: [], ingredients: [{ itemId: 'milk', amount: 2 }], output: 1 },
+  { id: 'yogurt', name: 'ヨーグルト', category: '加工品', machine: 'milk_processor', produce: [], ingredients: [{ itemId: 'milk', amount: 2 }], output: 1 },
+  { id: 'dried_fruit', name: 'ドライフルーツ', category: '加工品', machine: 'dehydrator', produce: [], ingredients: [{ itemId: 'fruit', amount: 2 }], output: 1 },
+  { id: 'dried_sweet_potato', name: '干しいも', category: '加工品', machine: 'dehydrator', produce: [{ cropId: 'sweet_potato', amount: 2 }], ingredients: [], output: 1 },
+  { id: 'fruit_jam', name: 'ジャム', category: '加工品', machine: 'preserve_maker', produce: [], ingredients: [{ itemId: 'fruit', amount: 3 }], output: 1 },
+  { id: 'tomato_sauce', name: 'トマトソース', category: '加工品', machine: 'preserve_maker', produce: [{ cropId: 'tomato', amount: 3 }], ingredients: [], output: 1 },
+  { id: 'pickles', name: 'ピクルス', category: '加工品', machine: 'preserve_maker', produce: [{ cropId: 'cucumber', amount: 3 }], ingredients: [], output: 1 },
+  { id: 'magic_jam', name: '魔法のジャム', category: '魔法加工品', requiresMagicProcessing: true, produce: [], ingredients: [{ itemId: 'magic_fruit', amount: 2 }], effects: { stamina: 35 }, output: 1 },
+  { id: 'magic_herb_extract', name: '魔法薬草エキス', category: '魔法加工品', requiresMagicProcessing: true, produce: [], ingredients: [{ itemId: 'magic_herb', amount: 2 }], effects: { stamina: 25 }, output: 1 }
 ];
+
+const PROCESSING_MACHINES = {
+  egg_processor: { name: '卵加工機', questId: 'unlock_egg_processor' },
+  milk_processor: { name: 'ミルク加工機', questId: 'unlock_milk_processor' },
+  dehydrator: { name: '乾燥機', questId: 'unlock_dehydrator' },
+  preserve_maker: { name: '保存食メーカー', questId: 'unlock_preserve_maker' }
+};
+const DEFAULT_QUEST_REWARDS = Object.fromEntries(Object.entries(PROCESSING_MACHINES).map(([id, m]) => [m.questId, { unlockMachine: id }]));
+DEFAULT_QUEST_REWARDS.dark_mage_processing_lesson = { learnMagicProcessing: true };
 const clone = value => structuredClone(value);
 const validAmount = n => Number.isInteger(n) && n > 0;
 
@@ -24,8 +43,12 @@ export function createCookingSystem(options = {}) {
     dishes: clone(options.initialDishes || {}),
     townEnabled: Boolean(options.townEnabled),
     money: Number.isFinite(options.money) ? Math.max(0, options.money) : 0,
-    log: []
+    log: [],
+    unlockedMachines: clone(options.unlockedMachines || {}),
+    magicProcessingLearned: Boolean(options.magicProcessingLearned),
+    completedSpecialQuests: clone(options.completedSpecialQuests || [])
   };
+  const questRewards = { ...DEFAULT_QUEST_REWARDS, ...(options.questRewards || {}) };
   const log = (type, data) => state.log.push({ type, data: clone(data) });
   const recipe = id => recipes.get(id);
   const getIngredientInventory = () => Object.entries(state.pantry).filter(([, amount]) => amount > 0).map(([itemId, amount]) => ({ itemId, amount }));
@@ -68,12 +91,34 @@ export function createCookingSystem(options = {}) {
     log('seasoning_purchased', { itemId, amount, total });
     return { money: state.money, seasonings: clone(state.seasonings) };
   }
+  function getProcessingMachineCatalog() {
+    return Object.entries(PROCESSING_MACHINES).map(([id, machine]) => ({ id, name: machine.name, unlocked: Boolean(state.unlockedMachines[id]), questId: machine.questId }));
+  }
+  function completeSpecialQuest(questId) {
+    if (typeof questId !== 'string' || !questId || !questRewards[questId]) throw new CookingError('UNKNOWN_QUEST_REWARD', 'この依頼には加工関連の報酬が設定されていません。');
+    if (state.completedSpecialQuests.includes(questId)) return { alreadyCompleted: true, state: getState() };
+    const reward = questRewards[questId];
+    if (reward.unlockMachine) {
+      if (!PROCESSING_MACHINES[reward.unlockMachine]) throw new CookingError('INVALID_QUEST_REWARD', '加工設備の報酬設定が不正です。');
+      state.unlockedMachines[reward.unlockMachine] = true;
+    }
+    if (reward.learnMagicProcessing) state.magicProcessingLearned = true;
+    state.completedSpecialQuests.push(questId);
+    log('special_quest_reward_claimed', { questId, reward });
+    return { reward: clone(reward), state: getState() };
+  }
+  function learnMagicProcessing(questId) {
+    if (questId !== 'dark_mage_processing_lesson') throw new CookingError('QUEST_NOT_COMPLETED', '闇系の魔法使いの特別な依頼を達成する必要があります。');
+    return completeSpecialQuest(questId);
+  }
   function getRecipeCatalog() {
-    return [...recipes.values()].map(r => ({ id: r.id, name: r.name, category: r.category, produce: clone(r.produce || []), ingredients: clone(r.ingredients || []), seasonings: clone(r.seasonings || []), output: r.output || 1, effects: clone(r.effects || {}) }));
+    return [...recipes.values()].map(r => ({ id: r.id, name: r.name, category: r.category, machine: r.machine || null, requiresMagicProcessing: Boolean(r.requiresMagicProcessing), unlocked: (!r.machine || Boolean(state.unlockedMachines[r.machine])) && (!r.requiresMagicProcessing || state.magicProcessingLearned), produce: clone(r.produce || []), ingredients: clone(r.ingredients || []), seasonings: clone(r.seasonings || []), output: r.output || 1, effects: clone(r.effects || {}) }));
   }
   function craft(recipeId, farm) {
     const r = recipe(recipeId);
     if (!r) throw new CookingError('UNKNOWN_RECIPE', 'レシピが見つかりません。');
+    if (r.machine && !state.unlockedMachines[r.machine]) throw new CookingError('MACHINE_LOCKED', 'この加工設備は特別な依頼を達成すると解放されます。');
+    if (r.requiresMagicProcessing && !state.magicProcessingLearned) throw new CookingError('MAGIC_PROCESSING_NOT_LEARNED', '闇系の魔法使いから魔法加工術を習う必要があります。');
     const produce = r.produce || [], ingredients = r.ingredients || [], seasonings = r.seasonings || [];
     // 料理側在庫を先に検証。農業APIが成功するまで料理側材料は減らさない。
     for (const req of ingredients) {
@@ -117,10 +162,13 @@ export function createCookingSystem(options = {}) {
       if (!save.state[key] || typeof save.state[key] !== 'object' || Array.isArray(save.state[key]) || Object.values(save.state[key]).some(v => !Number.isInteger(v) || v < 0)) throw new CookingError('INVALID_SAVE', '料理データの在庫が不正です。');
     }
     for (const key of ['pantry', 'seasonings', 'dishes']) state[key] = clone(save.state[key]);
+    state.unlockedMachines = save.state.unlockedMachines && typeof save.state.unlockedMachines === 'object' ? clone(save.state.unlockedMachines) : {};
+    state.magicProcessingLearned = Boolean(save.state.magicProcessingLearned);
+    state.completedSpecialQuests = Array.isArray(save.state.completedSpecialQuests) ? clone(save.state.completedSpecialQuests) : [];
     state.townEnabled = Boolean(save.state.townEnabled);
     state.money = Number.isFinite(save.state.money) && save.state.money >= 0 ? save.state.money : 0;
     state.log = Array.isArray(save.state.log) ? clone(save.state.log) : [];
     return getState();
   }
-  return { addIngredients, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getRecipeCatalog, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
+  return { addIngredients, addSeasonings, setTownEnabled, getSeasoningShopCatalog, buySeasoning, getProcessingMachineCatalog, completeSpecialQuest, learnMagicProcessing, getRecipeCatalog, craft, useDish, consumeDishForGift, getIngredientInventory, getDishInventory, getState, getStateForSave, loadState };
 }
