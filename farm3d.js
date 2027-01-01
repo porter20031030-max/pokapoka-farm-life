@@ -571,6 +571,33 @@ houseMailbox.position.set(-1.95, 0, 3.35); house.add(houseMailbox);
 house.position.set(0, 0, -14);
 scene.add(house);
 scene.add(label('自宅', 0, 7.1, -14, 0.85));
+// 駒田共有の家GLBを読み込み、仮の家と置き替える
+(async () => {
+  try {
+    const res = await fetch('./assets/house.glb.gz.b64');
+    if (!res.ok) throw new Error('house fetch failed');
+    const b64 = (await res.text()).replace(/\s+/g, '');
+    const bin = atob(b64);
+    const gz = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+    const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    const gltf = await new GLTFLoader().parseAsync(bytes.buffer, '');
+    const model = gltf.scene;
+    const bbox = new THREE.Box3().setFromObject(model);
+    const size = bbox.getSize(new THREE.Vector3());
+    const center = bbox.getCenter(new THREE.Vector3());
+    const scale = 6.6 / Math.max(size.y, .001);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bbox.min.y * scale, -center.z * scale);
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const holder = new THREE.Group();
+    holder.add(model);
+    holder.position.set(0, 0, -14);
+    scene.add(holder);
+    house.visible = false;
+  } catch (e) { /* 読み込めなければ仮の家のまま */ }
+})();
 
 // --- Well ---
 const well = new THREE.Group();
