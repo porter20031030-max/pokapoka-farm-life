@@ -3,58 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>ぽかぽか牧場 3D試作</title>
+<title>ぽかぽか牧場 3D</title>
+<meta name="claude:search" content="海に浮かぶ島の牧場で、魔女の主人公が畑を耕し、種をまき、水をやって収穫する3D農業ゲーム。出荷や料理、種の注文、日付と季節の移り変わりがあり、朝・昼・夕・夜の光も切り替えられる。あたたかい絵本のような3D farm game。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#bfe3ea;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif}
+:root{color-scheme:light;--ink:#4a2c16;--paper:#fff6e3;--line:#d9b98a;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd0e6;color:var(--ink);font:500 14px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
 #app{position:fixed;inset:0}
-canvas{display:block;touch-action:none}
-#hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));background:rgba(255,250,240,.88);color:#514638;border:1px solid #eadcc5;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.6;pointer-events:none;max-width:min(320px,calc(100vw - 48px))}
-#hud b{font-size:15px}
-#status{color:#877967;font-size:12px}
-#actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:5;flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw}
-#actions button{font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
-#actions button:active{background:#f6e3c2}
-#actions button[aria-pressed="true"]{background:#e9d5ff;border-color:#c3a6e8}
-#portraitBtn{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:5;font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
-#portrait{position:fixed;inset:0;z-index:6;display:none;align-items:flex-end;justify-content:center;background:rgba(60,50,80,.35)}
-#portrait.open{display:flex}
-#portrait figure{margin:0 0 calc(84px + env(safe-area-inset-bottom));background:rgba(255,250,240,.95);border:1px solid #eadcc5;border-radius:18px;padding:12px 18px 8px;text-align:center;color:#514638}
-#portrait img{height:min(62vh,560px);display:block}
-#portrait figcaption{font-size:14px;padding:6px 0 4px}
-#bagBtn{position:fixed;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:5;font:inherit;font-size:14px;padding:10px 16px;border-radius:999px;border:1px solid #eadcc5;background:rgba(255,250,240,.92);color:#514638;cursor:pointer}
-#bag{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;background:rgba(60,50,80,.35)}
-#bag.open{display:flex}
-#bagPanel{background:#fffaf0;border:2px solid #eadcc5;border-radius:22px;padding:18px;width:min(430px,92vw);max-height:78vh;overflow:auto;color:#514638;box-shadow:0 10px 30px rgba(80,60,40,.25)}
-#bagPanel h2{margin:0 0 4px;font-size:18px}
-#bagPanel h3{margin:14px 0 6px;font-size:14px;color:#877967}
-.bagGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:10px}
-.bagItem{background:#fff;border:1.5px solid #f0e2c8;border-radius:16px;padding:8px 4px 6px;text-align:center;font-size:12px}
+canvas{display:block;width:100%!important;height:100%!important;touch-action:none}
+#hud{position:fixed;left:14px;right:128px;top:calc(12px + var(--st));color:#fff;text-shadow:0 1px 3px #22384a,0 0 12px #22384a99;pointer-events:none}
+#hud b{font-size:22px;line-height:1.15;font-weight:900;display:block}
+#info{display:flex;flex-wrap:wrap;gap:2px 12px;font-weight:700;font-size:15px;margin-top:3px}
+#status{font-weight:700;margin-top:2px}
+#side{position:fixed;right:10px;top:calc(10px + var(--st));display:flex;flex-direction:column;gap:7px;z-index:5}
+#side button,#actions{background:var(--paper);box-shadow:0 2px 0 #b98a55,0 5px 14px #2a1c0c44}
+#side button{min-height:44px;padding:0 15px;border:0;border-radius:22px;font-weight:700;text-align:left}
+#actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--sb));display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:24px;width:min(430px,calc(100vw - 16px));z-index:5}
+#actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:52px;padding:3px 0;border:0;border-radius:18px;background:none;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap}
+#actions i{font-style:normal;font-size:20px;line-height:1.15}
+#actions button:active,#side button:active{background:#f4dba9}
+#actions button[aria-pressed="true"]{background:#d9c3f0}
+button:focus-visible{outline:3px solid #2d7fb8;outline-offset:1px}
+@media(min-width:760px),(max-height:520px){#actions{grid-template-columns:repeat(10,1fr);width:min(760px,calc(100vw - 16px))}}
+@media(max-height:520px){#actions button{min-height:46px}#side{flex-direction:row}#hud{right:330px}}
+#portrait,#bag{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;background:#3a244066}
+#portrait.open,#bag.open{display:flex}
+#portrait figure{margin:0;background:var(--paper);border-radius:22px;padding:14px 20px 10px;text-align:center}
+#portrait img{height:min(66vh,560px);display:block}
+#portrait figcaption{padding-top:6px}
+#bagPanel{background:var(--paper);border:2px solid var(--line);border-radius:24px;padding:18px;width:min(430px,92vw);max-height:78vh;overflow:auto;box-shadow:0 10px 30px #2a1c0c55}
+#bagPanel h2{margin:0 0 2px;font-size:20px;font-weight:900}
+#bagPanel h3{margin:14px 0 6px;font-size:15px}
+.bagGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.bagItem{background:#fff;border:1.5px solid #f0deba;border-radius:16px;padding:8px 4px 6px;text-align:center;font-size:13px}
 .bagItem svg{width:44px;height:44px;display:block;margin:0 auto 2px}
-.bagEmpty{font-size:13px;color:#877967}
+.bagEmpty{font-size:13px;color:#7a5b3c}
+#loading{position:fixed;inset:0;z-index:9;display:grid;place-content:center;padding:24px;text-align:center;background:#9fd0e6;color:#17435c;font-size:18px;font-weight:700;transition:opacity .8s}
+#loading.off{opacity:0;pointer-events:none}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
 </script>
 </head>
 <body>
 <div id="app"></div>
-<div id="actions">
-<button type="button" data-action="Wave">👋 挨拶</button>
-<button type="button" data-action="Bow">🙇 お礼</button>
-<button type="button" data-action="Magic">✨ 魔法</button>
-<button type="button" data-action="Water">💧 水やり</button>
-<button type="button" data-action="Harvest">🧺 収穫</button>
-<button type="button" data-action="Sit" aria-pressed="false">🪑 座る</button>
-<button type="button" data-action="NextDay">🌙 次の日</button>
-<button type="button" data-action="Ship">📦 出荷</button>
-<button type="button" data-action="SeedOrder">🌱 種注文</button>
-<button type="button" data-action="Craft">🍳 料理</button>
-</div>
+<div id="hud"><b>ぽかぽか牧場</b><div id="info"></div><div id="status">地面か畑をタップしてね</div></div>
+<div id="side">
 <button type="button" id="portraitBtn">🧙 主人公</button>
 <button type="button" id="bagBtn">🎒 持ち物</button>
+<button type="button" id="timeBtn" aria-label="時間帯を変える">🕒 昼</button>
+</div>
+<div id="actions">
+<button type="button" data-action="Wave"><i>👋</i>挨拶</button>
+<button type="button" data-action="Bow"><i>🙇</i>お礼</button>
+<button type="button" data-action="Magic"><i>✨</i>魔法</button>
+<button type="button" data-action="Water"><i>💧</i>水やり</button>
+<button type="button" data-action="Harvest"><i>🧺</i>収穫</button>
+<button type="button" data-action="Sit" aria-pressed="false"><i>🪑</i>座る</button>
+<button type="button" data-action="NextDay"><i>🌙</i>次の日</button>
+<button type="button" data-action="Ship"><i>📦</i>出荷</button>
+<button type="button" data-action="SeedOrder"><i>🌱</i>種注文</button>
+<button type="button" data-action="Craft"><i>🍳</i>料理</button>
+</div>
 <div id="bag" role="dialog" aria-label="持ち物欄"><div id="bagPanel"></div></div>
 <div id="portrait" role="dialog" aria-label="主人公の立ち絵"><figure><img id="portraitImg" alt="主人公 witch-doll の立ち絵"><figcaption>主人公 witch-doll（タップで閉じる）</figcaption></figure></div>
-<div id="hud"><b>🌷 ぽかぽか牧場 3D試作</b><br>タップした場所へ歩く／畑をタップで水やり・収穫<br>ドラッグでカメラ回転／ピンチで拡大縮小<div id="status">読み込み中…</div></div>
-<script type="module" src="./farm3d.js?v=49"></script>
+<div id="loading">牧場を準備しています…</div>
+<script type="module" src="./farm3d.js?v=50"></script>
 </body>
 </html>
