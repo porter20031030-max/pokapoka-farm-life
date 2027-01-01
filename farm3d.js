@@ -579,7 +579,7 @@ document.querySelectorAll('#actions button').forEach(btn => {
       let bought = [];
       for (const item of catalog) {
         const amount = Math.min(3, item.maxAffordable ?? 3);
-        if (amount > 0) { try { farm.buySeeds(item.cropId, amount); bought.push(`${item.name}×${amount}`); } catch {} }
+        if (amount > 0) { try { farm.buySeeds(item.id, amount); bought.push(`${item.name}×${amount}`); } catch {} }
       }
       saveFarm();
       farmHud(bought.length ? `種を注文したよ：${bought.join('・')}` : '買える種がないよ');
