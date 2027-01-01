@@ -468,7 +468,8 @@ function playOneShot(name) {
   pendingPlotAction = null; activePlot = null;
   heroState = name.toLowerCase();
   actionT = 0; actionDur = heroActions[name].getClip().duration;
-  oneShotAction = playOnly(name, true);
+  oneShotAction = name === 'Magic' ? null : playOnly(name, true);
+  if (name === 'Magic') { playOnly('Idle'); setTimeout(() => { if (heroState === 'magic') { heroState = 'idle'; playOnly('Idle'); statusEl.textContent = '主人公 witch-doll 読み込み済み'; } }, 4100); }
   statusEl.textContent = { Wave: '挨拶しているよ', Bow: 'お礼しているよ', Magic: '魔法を使っているよ' }[name] || name;
   if (name === 'Magic') {
     playAdditive('MagicRaise'); spawnMagicSparkles();
@@ -595,10 +596,10 @@ loadHeroModel().then(gltf => {
       additiveActions[name] = act;
     };
     mkAdditive('MagicRaise', 4, [
-      track('armR', [0, 1.2, 3.2, 4], [0, -3.35, -3.35, 0]),
-      track('armL', [0, 1.2, 3.2, 4], [0, -3.1, -3.1, 0]),
-      track('foreR', [0, 1.2, 3.2, 4], [0, 0.55, 0.55, 0]),
-      track('foreL', [0, 1.2, 3.2, 4], [0, 0.55, 0.55, 0]),
+      track('armR', [0, 1.2, 3.2, 4], [0, -2.95, -2.95, 0]),
+      track('armL', [0, 1.2, 3.2, 4], [0, -2.95, -2.95, 0]),
+      track('foreR', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
+      track('foreL', [0, 1.2, 3.2, 4], [0, -0.25, -0.25, 0]),
       track('torso', [0, 1.2, 3.2, 4], [0, -0.14, -0.14, 0]),
       track('head', [0, 1.2, 3.2, 4], [0, -0.22, -0.22, 0])
     ]);
