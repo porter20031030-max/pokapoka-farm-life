@@ -376,17 +376,26 @@ export class FarmingSystem {
   applyMagicBlessing(plotId, effect = {}) {
     const plot = this.getPlot(plotId);
     if (!plot.cropId) throw new FarmingError("NO_CROP", "魔法をかける作物がありません。");
-    // 魔法熟練度・魔力消費は魔法システム側で管理し、ここでは効果だけ受け取る。
-    const values = [effect.growthBonus || 0, effect.qualityBonus || 0, effect.yieldBonus || 0];
+    // 魔法熟練度・魔力消費は魔法システム側で管理する。
+    // 同じ魔法の重ね掛けは防ぎ、異なる種類の魔法効果は併用できる。
+    const values = [effect.growthBonus ?? 0, effect.qualityBonus ?? 0, effect.yieldBonus ?? 0];
     if (values.some(value => !Number.isFinite(value) || value < 0)) {
       throw new FarmingError("INVALID_MAGIC_EFFECT", "魔法の効果値が正しくありません。");
     }
-    plot.magicBlessing = {
-      growthBonus: Number(effect.growthBonus || 0),
-      qualityBonus: Number(effect.qualityBonus || 0),
-      yieldBonus: Number(effect.yieldBonus || 0)
-    };
-    this.addLog("magic_blessing", { plotId, cropId: plot.cropId, effect: plot.magicBlessing });
+    const spellId = effect.spellId || effect.type || "farm_blessing";
+    if (typeof spellId !== "string" || !spellId.trim()) {
+      throw new FarmingError("INVALID_MAGIC_ID", "魔法の識別子が正しくありません。");
+    }
+    plot.magicBlessing ||= { growthBonus: 0, qualityBonus: 0, yieldBonus: 0, spellIds: [] };
+    plot.magicBlessing.spellIds ||= [];
+    if (plot.magicBlessing.spellIds.includes(spellId)) {
+      throw new FarmingError("MAGIC_ALREADY_APPLIED", "この作物には同じ魔法をすでに使っています。");
+    }
+    plot.magicBlessing.growthBonus += Number(effect.growthBonus ?? 0);
+    plot.magicBlessing.qualityBonus += Number(effect.qualityBonus ?? 0);
+    plot.magicBlessing.yieldBonus += Number(effect.yieldBonus ?? 0);
+    plot.magicBlessing.spellIds.push(spellId);
+    this.addLog("magic_blessing", { plotId, cropId: plot.cropId, spellId, effect: clone(plot.magicBlessing) });
     return this.getState();
   }
 
