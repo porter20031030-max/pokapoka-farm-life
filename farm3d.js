@@ -501,6 +501,7 @@ function setHeroTargetFromScreen(clientX, clientY) {
   const d = Math.hypot(heroTarget.x - hero.position.x, heroTarget.z - hero.position.z);
   heroSpeedNow = d > 7 ? RUN_SPEED : HERO_SPEED;
   heroState = heroSpeedNow > HERO_SPEED ? 'run' : 'walk';
+  if (!rec) statusEl.textContent = heroState === 'run' ? '走って行くよ' : '歩いて行くよ';
   heroMoving = true;
 }
 
@@ -628,8 +629,8 @@ function applyActionOverlay(t) {
   if (heroState === 'magic') {
     // 腕を頭上へ持ち上げて魔力を集め、終盤に自然に戻す
     const up = t < 0.3 ? easeInOut(t / 0.3) : t > 0.8 ? easeInOut((1 - t) / 0.2) : 1;
-    bendBone('armR', -2.45 * up);
-    bendBone('armL', -2.15 * up);
+    bendBone('armR', -2.9 * up);
+    bendBone('armL', -2.65 * up);
     bendBone('foreR', -0.35 * up);
     bendBone('foreL', -0.35 * up);
     bendBone('torso', -0.14 * up);
@@ -637,14 +638,14 @@ function applyActionOverlay(t) {
   } else if (heroState === 'water') {
     const sway = Math.sin(t * Math.PI * 4) * 0.16;
     const env = Math.sin(Math.min(t, 1) * Math.PI);
-    bendBone('armR', (-0.95 + sway) * env);
+    bendBone('armR', (-1.25 + sway) * env);
     bendBone('foreR', -0.3 * env);
     bendBone('armL', -0.35 * env);
     bendBone('torso', 0.24 * env);
     bendBone('head', 0.18 * env);
   } else if (heroState === 'harvest') {
     const bend = Math.sin(Math.min(t, 1) * Math.PI);
-    bendBone('torso', 0.58 * bend);
+    bendBone('torso', 0.85 * bend);
     bendBone('head', 0.25 * bend);
     bendBone('armR', -0.75 * bend);
     bendBone('armL', -0.75 * bend);
@@ -673,8 +674,8 @@ function spawnWaterDrops(plot) {
   const o = hero.position.clone(); o.y = 1.15;
   const fwd = new THREE.Vector3(Math.sin(hero.rotation.y), 0, Math.cos(hero.rotation.y));
   o.addScaledVector(fwd, 0.7);
-  spawnParticles(o, 110, 0x7fc4e8, 1.5, 1.5, 1.6, 0.07, -4.5);
-  setTimeout(() => { if (heroState === 'water') spawnParticles(o, 90, 0x9fd4e8, 1.5, 1.4, 1.4, 0.07, -4.5); }, 900);
+  spawnParticles(o, 140, 0x4aa8dd, 1.7, 1.6, 1.8, 0.13, -4.5);
+  setTimeout(() => { if (heroState === 'water') spawnParticles(o, 120, 0x4aa8dd, 1.7, 1.5, 1.6, 0.13, -4.5); }, 900);
 }
 function spawnHarvestPop(plot) {
   const o = new THREE.Vector3(plot.x, 0.9, plot.z);
