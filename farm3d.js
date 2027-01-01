@@ -553,9 +553,15 @@ document.querySelectorAll('#actions button').forEach(btn => {
     const name = btn.dataset.action;
     if (name === 'Sit') setSitting(!sitting);
     else if (name === 'NextDay') {
-      const { grown } = farm.advanceDay();
+      const st0 = farm.getState();
+      const seasons = ['spring', 'summer', 'autumn', 'winter'];
+      const seasonNames = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+      const nextSeason = st0.day % 28 === 0 ? seasons[(seasons.indexOf(st0.season) + 1) % 4] : st0.season;
+      const { grown, seasonCleared } = farm.advanceDay(nextSeason);
       refreshPlotVisuals(); saveFarm();
-      farmHud(grown.length ? `朝になったよ。${grown.length}区画が育ったよ` : '朝になったよ');
+      farmHud(seasonCleared && seasonCleared.length
+        ? `${seasonNames[nextSeason]}になったよ。季節が変わって作物は消えたよ`
+        : grown.length ? `朝になったよ。${grown.length}区画が育ったよ` : '朝になったよ');
     }
     else if (name === 'Ship') {
       const st = farm.getState();

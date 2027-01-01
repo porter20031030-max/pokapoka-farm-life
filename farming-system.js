@@ -46,11 +46,11 @@ export const DEFAULT_CROPS = Object.freeze({
   },
   cucumber: {
     id: "cucumber", name: "きゅうり", season: "spring", plotType: "normal",
-    growthDays: 6, seedPrice: 16, sellPrice: 42, yield: 1
+    growthDays: 6, seedPrice: 16, sellPrice: 42, yield: 1, regrowDays: 2, maxHarvests: 4
   },
   tomato: {
     id: "tomato", name: "トマト", season: "summer", plotType: "normal",
-    growthDays: 7, seedPrice: 20, sellPrice: 50, yield: 1
+    growthDays: 7, seedPrice: 20, sellPrice: 50, yield: 1, regrowDays: 2, maxHarvests: 4
   },
   corn: {
     id: "corn", name: "とうもろこし", season: "summer", plotType: "normal",
@@ -62,7 +62,7 @@ export const DEFAULT_CROPS = Object.freeze({
   },
   eggplant: {
     id: "eggplant", name: "なす", season: "autumn", plotType: "normal",
-    growthDays: 7, seedPrice: 18, sellPrice: 48, yield: 1
+    growthDays: 7, seedPrice: 18, sellPrice: 48, yield: 1, regrowDays: 2, maxHarvests: 4
   },
   spinach: {
     id: "spinach", name: "ほうれん草", season: "winter", plotType: "normal",
@@ -119,6 +119,7 @@ export class FarmingSystem {
         growth: 0,
         wateredOnDay: null,
         plantedOnDay: null,
+        harvestCount: 0,
         fertilizer: null
       })),
       paddy: {
@@ -129,6 +130,7 @@ export class FarmingSystem {
         growth: 0,
         wateredOnDay: null,
         plantedOnDay: null,
+        harvestCount: 0,
         fertilizer: null
       },
       shippingBin: [],
@@ -143,6 +145,11 @@ export class FarmingSystem {
     this.state.inventory.seeds ||= {};
     this.state.inventory.fertilizers ||= {};
     this.state.inventory.crops ||= {};
+    for (const plot of [...(this.state.plots || []), ...(this.state.paddy ? [this.state.paddy] : [])]) {
+      plot.harvestCount ??= 0;
+      plot.magicBlessing ??= null;
+    }
+    this.state.paddy ||= { id: "paddy_1", type: "paddy", soil: "untilled", cropId: null, growth: 0, wateredOnDay: null, plantedOnDay: null, harvestCount: 0, fertilizer: null, magicBlessing: null };
     for (const [cropId, amount] of Object.entries(this.state.inventory.produce)) {
       if (!this.state.inventory.produceByQuality[cropId]) {
         this.state.inventory.produceByQuality[cropId] = { normal: amount };
@@ -235,6 +242,7 @@ export class FarmingSystem {
     plot.cropId = cropId;
     plot.growth = 0;
     plot.plantedOnDay = this.state.day;
+    plot.harvestCount = 0;
     plot.wateredOnDay = null;
     plot.fertilizer = null;
     this.addLog("plant", { plotId, cropId });
@@ -321,8 +329,22 @@ export class FarmingSystem {
 
   advanceDay(nextSeason = this.state.season) {
     const grown = [];
+    const previousSeason = this.state.season;
+    const seasonChanged = nextSeason !== previousSeason;
+    const seasonCleared = [];
     for (const plot of [...this.state.plots, this.state.paddy]) {
       if (!plot.cropId) continue;
+      // 季節の切り替わりでは、成長処理より先に作物を片付ける。
+      // 枯れた見た目は作らず、区画を空の未耕作状態に戻す。
+      if (seasonChanged) {
+        seasonCleared.push({ plotId: plot.id, cropId: plot.cropId });
+        Object.assign(plot, {
+          soil: "untilled", cropId: null, growth: 0,
+          wateredOnDay: null, plantedOnDay: null, harvestCount: 0,
+          fertilizer: null, magicBlessing: null
+        });
+        continue;
+      }
       if (plot.wateredOnDay === this.state.day) {
         const crop = this.getCrop(plot.cropId);
         const bonus = (plot.fertilizer?.growthBonus || 0) + (plot.magicBlessing?.growthBonus || 0);
@@ -334,8 +356,9 @@ export class FarmingSystem {
     this.state.day += 1;
     this.state.season = nextSeason;
     if (this.rules.restoreStaminaAtDayStart) this.state.stamina = this.rules.initialStamina;
-    this.addLog("day_advanced", { grown });
-    return { state: this.getState(), grown };
+    if (seasonChanged) this.addLog("season_crop_clear", { fromSeason: previousSeason, toSeason: nextSeason, plots: seasonCleared });
+    this.addLog("day_advanced", { grown, seasonChanged, seasonCleared });
+    return { state: this.getState(), grown, seasonChanged, seasonCleared };
   }
 
   harvest(plotId) {
@@ -362,12 +385,24 @@ export class FarmingSystem {
     this.state.inventory.produceByQuality[crop.id] ||= {};
     this.state.inventory.produceByQuality[crop.id][tier.id] =
       (this.state.inventory.produceByQuality[crop.id][tier.id] || 0) + amount;
-    Object.assign(plot, {
-      soil: "tilled", cropId: null, growth: 0,
-      wateredOnDay: null, plantedOnDay: null, fertilizer: null, magicBlessing: null
-    });
-    this.addLog("harvest", { plotId, item });
-    return { item, state: this.getState() };
+    plot.harvestCount = (plot.harvestCount || 0) + 1;
+    const harvestedCount = plot.harvestCount;
+    const canRegrow = Number.isInteger(crop.maxHarvests) && crop.maxHarvests > 1 &&
+      Number.isFinite(crop.regrowDays) && crop.regrowDays > 0 &&
+      plot.harvestCount < crop.maxHarvests;
+    if (canRegrow) {
+      // 収穫後も株を残し、指定日数の水やりで次の実をつける。
+      plot.growth = Math.max(0, crop.growthDays - crop.regrowDays);
+      plot.wateredOnDay = null;
+    } else {
+      Object.assign(plot, {
+        soil: "tilled", cropId: null, growth: 0,
+        wateredOnDay: null, plantedOnDay: null, harvestCount: 0,
+        fertilizer: null, magicBlessing: null
+      });
+    }
+    this.addLog("harvest", { plotId, item, regrowing: canRegrow, harvestCount: harvestedCount });
+    return { item, state: this.getState(), regrowing: canRegrow, harvestCount: harvestedCount };
   }
 
   ship(cropId, amount, quality = "normal") {
