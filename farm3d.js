@@ -574,6 +574,16 @@ document.querySelectorAll('#actions button').forEach(btn => {
       saveFarm();
       farmHud(count ? `${count}個を出荷して${total}Gもらったよ` : '出荷できる作物がないよ');
     }
+    else if (name === 'SeedOrder') {
+      const catalog = farm.getSeedOrderCatalog();
+      let bought = [];
+      for (const item of catalog) {
+        const amount = Math.min(3, item.maxAffordable ?? 3);
+        if (amount > 0) { try { farm.buySeeds(item.cropId, amount); bought.push(`${item.name}×${amount}`); } catch {} }
+      }
+      saveFarm();
+      farmHud(bought.length ? `種を注文したよ：${bought.join('・')}` : '買える種がないよ');
+    }
     else if (name === 'Water') playFarmAction('water');
     else if (name === 'Harvest') playFarmAction('harvest');
     else playOneShot(name);

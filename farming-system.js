@@ -496,6 +496,45 @@ export class FarmingSystem {
     return { shipment, state: this.getState() };
   }
 
+  /**
+   * 牧場の種の注文箱向けカタログ。
+   * 現在の季節に植えられる種だけを表示し、購入可否・水田用かどうかも返す。
+   * 実際の購入は既存の buySeeds() を利用する。
+   */
+  getSeedOrderCatalog() {
+    return Object.values(this.crops)
+      .filter(crop => !crop.season || crop.season === this.state.season)
+      .map(crop => ({
+        id: crop.id,
+        name: crop.name,
+        season: crop.season || null,
+        plotType: crop.plotType || "normal",
+        growthDays: crop.growthDays,
+        seedPrice: crop.seedPrice,
+        sellPrice: crop.sellPrice,
+        owned: this.state.inventory.seeds[crop.id] || 0,
+        affordable: this.state.inventory.money >= crop.seedPrice,
+        maxAffordable: crop.seedPrice > 0
+          ? Math.floor(this.state.inventory.money / crop.seedPrice)
+          : null
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  }
+
+  /** 種の所持数を、注文箱・インベントリ画面向けに一覧化する。 */
+  getSeedInventory() {
+    return Object.entries(this.state.inventory.seeds)
+      .filter(([, amount]) => amount > 0)
+      .map(([cropId, amount]) => ({
+        cropId,
+        name: this.crops[cropId]?.name || cropId,
+        amount,
+        season: this.crops[cropId]?.season || null,
+        plotType: this.crops[cropId]?.plotType || "normal"
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  }
+
   getAvailableCrops() {
     return Object.values(this.crops)
       .filter(c => !c.season || c.season === this.state.season)
