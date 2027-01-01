@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createFarmingSystem, FarmingError } from './farming-system.js';
 import { createCookingSystem } from './cooking-system.js';
+import { createAnimalSystem } from './animal-system.js';
 
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
@@ -241,6 +242,10 @@ if (!farm) {
 const COOK_SAVE_KEY = 'pokapoka-cooking-v1';
 const cooking = createCookingSystem({});
 try { const cs = JSON.parse(localStorage.getItem(COOK_SAVE_KEY) || 'null'); if (cs) cooking.loadState(cs); } catch {}
+const ANIMAL_SAVE_KEY = 'pokapoka-animals-v1';
+const animals = createAnimalSystem();
+try { const as = JSON.parse(localStorage.getItem(ANIMAL_SAVE_KEY) || 'null'); if (as) animals.loadState(as); } catch {}
+function saveAnimals() { try { localStorage.setItem(ANIMAL_SAVE_KEY, JSON.stringify(animals.getStateForSave())); } catch {} }
 function saveCooking() { try { localStorage.setItem(COOK_SAVE_KEY, JSON.stringify(cooking.getStateForSave())); } catch {} }
 function saveFarm() {
   try { localStorage.setItem(FARM_SAVE_KEY, JSON.stringify(farm.getState())); } catch {}
@@ -574,6 +579,14 @@ document.querySelectorAll('#actions button').forEach(btn => {
       const seasonNames = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
       const nextSeason = st0.day % 28 === 0 ? seasons[(seasons.indexOf(st0.season) + 1) % 4] : st0.season;
       const { grown, seasonCleared } = farm.advanceDay(nextSeason);
+      try {
+        animals.advanceDay(1);
+        const inv = animals.getProductInventory();
+        const req = (Array.isArray(inv) ? inv : Object.entries(inv).map(([productId, amount]) => ({ productId, amount })))
+          .filter((x) => x.amount > 0);
+        if (req.length) animals.transferProductsToCooking(cooking, req);
+        saveAnimals(); saveCooking();
+      } catch {}
       refreshPlotVisuals(); saveFarm();
       farmHud(seasonCleared && seasonCleared.length
         ? `${seasonNames[nextSeason]}になったよ。季節が変わって作物は消えたよ`
